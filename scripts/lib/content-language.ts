@@ -38,11 +38,23 @@ interface Version {
   lang: Locale
   data: Record<string, unknown>
   body: string
+  // A Work's chapter: its title may be just a number ("1"), so only its text is checked.
+  chapter?: boolean
 }
 
-function checkVersion({ file, lang, data, body }: Version): string[] {
+// The words of a file: its body, or, for a Project whose text lives in `versions`, those.
+function textOf(data: Record<string, unknown>, body: string): string {
+  if (body.trim() || !Array.isArray(data.versions)) return body
+  return data.versions
+    .map(v => (v && typeof v === 'object' ? ['name', 'summary', 'body'].map(k => (v as Record<string, unknown>)[k] ?? '').join('\n') : ''))
+    .join('\n')
+}
+
+function checkVersion({ file, lang, data, body, chapter }: Version): string[] {
   const problems: string[] = []
-  const bodyShare = cjkShare(body)
+  const text = textOf(data, body)
+  // An empty body (a Work's index without a prologue) has no language to check.
+  const bodyShare = text.trim() ? cjkShare(text) : lang === 'en' ? 0 : 1
 
   if (lang === 'en') {
     if (bodyShare > EN_MAX_CJK) {
@@ -51,7 +63,7 @@ function checkVersion({ file, lang, data, body }: Version): string[] {
       )
     }
     const front = `${data.title ?? ''} ${data.description ?? ''}`
-    if (cjkShare(front) > EN_MAX_CJK) {
+    if (!chapter && cjkShare(front) > EN_MAX_CJK) {
       problems.push(`${file}: the title or description is written in Chinese`)
     }
   } else {
@@ -60,7 +72,7 @@ function checkVersion({ file, lang, data, body }: Version): string[] {
         `${file}: named .zh but only ${percent(bodyShare)} of its text is Chinese. Write it in Chinese, or rename it .en`
       )
     }
-    if (!/[㐀-䶿一-鿿]/.test(String(data.title ?? ''))) {
+    if (!chapter && !/[㐀-䶿一-鿿]/.test(String(data.title ?? ''))) {
       problems.push(`${file}: the title has no Chinese`)
     }
     // The description is optional, and the CMS saves a blank one as `description: ''`.
@@ -95,27 +107,39 @@ export function checkContentLanguages(contentDir: string): string[] {
       const folder = path.join(sectionDir, category.name)
       const versions = new Map<string, Partial<Record<Locale, Version>>>()
 
-      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-        if (!entry.isFile()) continue
-        const parsed = parseContentFilename(entry.name)
-        if (!parsed) continue
+      // A file of the category, or of one of its Works (portfolio/<category>/<work>/…). A Work's
+      // index file is the Project and is checked like one, keyed by the Work's name.
+      const visit = (dir: string, rel: string, work: string | null) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.isDirectory()) {
+            if (section === 'portfolio' && work === null) visit(path.join(dir, entry.name), `${rel}/${entry.name}`, entry.name)
+            continue
+          }
+          if (!entry.isFile()) continue
+          const parsed = parseContentFilename(entry.name)
+          if (!parsed) continue
 
-        const file = `${section}/${category.name}/${entry.name}`
-        if (!parsed.lang) {
-          problems.push(
-            `${file}: no language in the file name, rename it to ${parsed.slug}.en.mdx (or ${parsed.slug}.zh.mdx)`
-          )
-          continue
+          const file = `${rel}/${entry.name}`
+          if (!parsed.lang) {
+            problems.push(
+              `${file}: no language in the file name, rename it to ${parsed.slug}.en.mdx (or ${parsed.slug}.zh.mdx)`
+            )
+            continue
+          }
+
+          const { data, content } = matter(fs.readFileSync(path.join(dir, entry.name), 'utf8'))
+          const chapter = work !== null && parsed.slug !== 'index'
+          const version: Version = { file, lang: parsed.lang, data, body: content, chapter }
+          problems.push(...checkVersion(version))
+          if (chapter) continue
+
+          const key = work ?? parsed.slug
+          const pair = versions.get(key) ?? {}
+          pair[parsed.lang] = version
+          versions.set(key, pair)
         }
-
-        const { data, content } = matter(fs.readFileSync(path.join(folder, entry.name), 'utf8'))
-        const version: Version = { file, lang: parsed.lang, data, body: content }
-        problems.push(...checkVersion(version))
-
-        const pair = versions.get(parsed.slug) ?? {}
-        pair[parsed.lang] = version
-        versions.set(parsed.slug, pair)
       }
+      visit(folder, `${section}/${category.name}`, null)
 
       for (const [slug, pair] of versions) {
         if (pair.en && pair.zh) {

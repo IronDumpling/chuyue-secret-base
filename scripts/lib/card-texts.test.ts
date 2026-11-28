@@ -19,6 +19,7 @@ const blog: Entry<'blog'> = {
   isFallback: false,
   target: { kind: 'blog', category: 'films', slug: 'her-review' },
   nativeLanguages: ['en'],
+  chapters: [],
 }
 
 function moment(rating?: number): Entry<'blog'> {
@@ -29,7 +30,7 @@ function project(category: 'applications' | 'photography'): Entry<'portfolio'> {
   const group = category === 'applications' ? 'computing' : 'art'
   return {
     ...blog,
-    frontMatter: { title: 'Her Review', category, group, date: '2026-01-04', github: [], demo: [], website: [] },
+    frontMatter: { title: 'Her Review', category, group, date: '2026-01-04', github: [], demo: [], website: [], versions: [] },
     target: { kind: 'portfolio', category, slug: 'her-review' },
   }
 }

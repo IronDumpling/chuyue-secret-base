@@ -14,6 +14,7 @@ function post(category: BlogCategory, extra: Partial<Entry<'blog'>['frontMatter'
     isFallback: false,
     target: { kind: 'blog', category, slug: 'x' },
     nativeLanguages: ['en'],
+    chapters: [],
   }
 }
 
@@ -23,12 +24,13 @@ function project(
 ): Entry<'portfolio'> {
   return {
     slug: 'x',
-    frontMatter: { title: 'FrameTime', category, group: getGroupOf('portfolio', category), date: '2025-12-01', ...noLinks, ...extra },
+    frontMatter: { title: 'FrameTime', category, group: getGroupOf('portfolio', category), date: '2025-12-01', ...noLinks, versions: [], ...extra },
     content: '',
     lang: 'en',
     isFallback: false,
     target: { kind: 'portfolio', category, slug: 'x' },
     nativeLanguages: ['en'],
+    chapters: [],
   }
 }
 

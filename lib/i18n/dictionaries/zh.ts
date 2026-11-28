@@ -199,6 +199,14 @@ export const zh: Dictionary = {
     toggleSection: '展开或收起子章节',
     backToTop: '回到顶部',
   },
+  folderStack: {
+    prologue: '序',
+    earlier: { version: '前面还有 {n} 版', chapter: '前面还有 {n} 章' },
+    showEarlier: { version: '展开前面的版本', chapter: '展开前面的章节' },
+    collapse: '收起',
+    close: '合上',
+    list: { version: '版本', chapter: '章节' },
+  },
   readAloud: {
     listen: '收听',
     listenFromHere: '从本节收听',

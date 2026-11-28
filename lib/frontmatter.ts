@@ -24,3 +24,34 @@ export function normalizeLinks(value: unknown): Link[] {
   }
   return [value as Link]
 }
+
+// One stage of a Project's evolution, from the `versions` list in its frontmatter. Versions
+// are not Entries: they have no file and no URL of their own, only `#v{index}` on the page.
+export interface Version {
+  index: number // 1-based position in the list; the page addresses it as #v{index}
+  name: string
+  label: string // tab text; defaults to V{index}
+  summary?: string
+  images: string[]
+  links: Link[]
+  body: string // Markdown source
+}
+
+// `versions` as the CMS writes it: a list of objects. Anything else is a content mistake the
+// build should name rather than silently drop.
+export function normalizeVersions(value: unknown, file: string): Version[] {
+  if (value === undefined || value === null || value === '') return []
+  if (!Array.isArray(value)) throw new Error(`${file}: \`versions\` must be a list`)
+  return value.map((raw, i) => {
+    const index = i + 1
+    if (!raw || typeof raw !== 'object') throw new Error(`${file}: version ${index} is not an object`)
+    const v = raw as Record<string, unknown>
+    const name = typeof v.name === 'string' ? v.name.trim() : ''
+    if (!name) throw new Error(`${file}: version ${index} has no name`)
+    const label = typeof v.label === 'string' && v.label.trim() ? v.label.trim() : `V${index}`
+    const summary = typeof v.summary === 'string' && v.summary.trim() ? v.summary.trim() : undefined
+    const images = Array.isArray(v.images) ? v.images.filter((x): x is string => typeof x === 'string') : []
+    const body = typeof v.body === 'string' ? v.body : ''
+    return { index, name, label, ...(summary ? { summary } : {}), images, links: normalizeLinks(v.links), body }
+  })
+}

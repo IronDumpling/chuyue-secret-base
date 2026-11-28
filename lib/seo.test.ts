@@ -106,6 +106,7 @@ describe('buildEntryMetadata', () => {
     isFallback: true,
     target: { kind: 'blog', category: 'films', slug: 'her-review' },
     nativeLanguages: ['en'],
+    chapters: [],
   }
 
   it('lists only the native languages and canonicalises a fallback page to the real one', () => {

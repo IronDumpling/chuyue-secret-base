@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import rehypeSlug from 'rehype-slug'
-import { rehypeCollectHeadings, type TocHeading } from './rehype-collect-headings'
+import { rehypeCollectHeadings, rehypePrefixHeadingIds, type TocHeading } from './rehype-collect-headings'
 
 const text = (value: string) => ({ type: 'text', value })
 const el = (tagName: string, children: any[], properties: Record<string, unknown> = {}) => ({
@@ -49,5 +49,15 @@ describe('rehypeCollectHeadings', () => {
   it('skips headings without an id and collapses whitespace', () => {
     const tree = root(el('h2', [text('no id')]), el('h2', [text('  a \n  b ')], { id: 'ab' }))
     expect(collect(tree)).toEqual([{ depth: 2, id: 'ab', text: 'a b' }])
+  })
+})
+
+describe('rehypePrefixHeadingIds', () => {
+  it('prefixes heading ids only, so the collector reads the prefixed ids', () => {
+    const tree: any = root(el('h2', [text('Key Features')], { id: 'key-features' }), el('p', [text('x')], { id: 'note' }))
+    rehypePrefixHeadingIds('v2-')(tree)
+    expect(tree.children[0].properties.id).toBe('v2-key-features')
+    expect(tree.children[1].properties.id).toBe('note')
+    expect(collect(tree)).toEqual([{ depth: 2, id: 'v2-key-features', text: 'Key Features' }])
   })
 })

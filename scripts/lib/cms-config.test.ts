@@ -37,16 +37,70 @@ describe('buildCmsConfig', () => {
   })
 
   it('asks for the slug on every collection, since Chinese titles cannot become ASCII slugs', () => {
-    for (const c of config.collections.filter((c: any) => c.folder)) expect(c.slug).toBe('{{fields._slug}}')
+    // Chapters are named by their order (01, 02…), not by a title.
+    for (const c of config.collections.filter((c: any) => c.folder && !c.name.endsWith('-chapters'))) {
+      expect(c.slug).toBe('{{fields._slug}}')
+    }
   })
 
-  it('creates one collection per blog and portfolio category, all names unique', () => {
-    const expected = getCategories('blog').length + getCategories('portfolio').length
+  it('creates one collection per category, plus Works and Chapters for novel, all names unique', () => {
+    const expected = getCategories('blog').length + getCategories('portfolio').length + 2
     const folders = config.collections.filter((c: any) => c.folder)
     expect(folders).toHaveLength(expected)
-    expect(folders).toHaveLength(13)
+    expect(folders).toHaveLength(15)
     const names = folders.map((c: any) => c.name)
     expect(new Set(names).size).toBe(expected)
+  })
+
+  describe('Works and Chapters', () => {
+    const byName = (name: string) => config.collections.find((c: any) => c.name === name)
+
+    it('edits a Work as the index file of its folder, with an optional prologue', () => {
+      const works = byName('portfolio-novel-works')
+      expect(works).toMatchObject({ folder: 'portfolio/novel', path: '{{slug}}/index', extension: 'mdx', i18n: true })
+      expect(works.fields.find((f: any) => f.name === 'body')).toMatchObject({ required: false })
+    })
+
+    it('writes a chapter into its Work folder, named by its order, grouped by Work', () => {
+      const chapters = byName('portfolio-novel-chapters')
+      expect(chapters).toMatchObject({
+        folder: 'portfolio/novel',
+        path: '{{work}}/{{order}}',
+        slug: '{{order}}',
+        filter: { field: 'work', pattern: '.' },
+      })
+      expect(chapters.view_groups.groups[0]).toMatchObject({ field: 'work' })
+      expect(chapters.fields.map((f: any) => f.name)).toEqual(['work', 'order', 'label', 'title', 'body'])
+      expect(chapters.fields[0]).toMatchObject({ widget: 'relation', collection: 'portfolio-novel-works', i18n: 'duplicate' })
+    })
+
+    it('has no Works collection for other categories', () => {
+      expect(byName('portfolio-games-works')).toBeUndefined()
+    })
+  })
+
+  describe('versions', () => {
+    it('offers a versions list on categories with code, before an optional body', () => {
+      const list = fields('portfolio-games')
+      const versions = list.find((f: any) => f.name === 'versions')
+      expect(versions).toMatchObject({ widget: 'list', i18n: true, required: false })
+      expect(versions.fields.map((f: any) => [f.name, f.i18n])).toEqual([
+        ['name', true],
+        ['label', 'duplicate'],
+        ['summary', true],
+        ['images', 'duplicate'],
+        ['links', 'duplicate'],
+        ['body', true],
+      ])
+      expect(list[list.length - 1]).toMatchObject({ name: 'body', required: false })
+      expect(fieldNames('portfolio-systems')).toContain('versions')
+    })
+
+    it('has no versions on pictures and writing', () => {
+      for (const c of ['portfolio-photography', 'portfolio-illustration', 'portfolio-novel']) {
+        expect(fieldNames(c)).not.toContain('versions')
+      }
+    })
   })
 
   it('points a blog collection at the folder and image paths the site reads', () => {

@@ -2,6 +2,8 @@ import fs from 'fs'
 import path from 'path'
 import { getCategories, isValidCategory } from '../../lib/taxonomy'
 
+const WORK_INDEX = /^index(\.[a-z]{2})?\.mdx?$/
+
 function hasMarkdown(dir: string): boolean {
   if (!fs.existsSync(dir)) return false
   return fs
@@ -47,8 +49,23 @@ export function assertContentLayout(contentDir: string): void {
         continue
       }
       for (const sub of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (sub.isDirectory() && hasMarkdown(path.join(dir, sub.name))) {
-          problems.push(`${section}/${entry.name}/${sub.name}/: put files directly in ${section}/${entry.name}/`)
+        const subDir = path.join(dir, sub.name)
+        if (!sub.isDirectory() || !hasMarkdown(subDir)) continue
+        const rel = `${section}/${entry.name}/${sub.name}/`
+        // In the portfolio a folder is a Work: its index file is the Project, the rest are its
+        // chapters (docs/adr/0002). The blog has no Works.
+        if (section !== 'portfolio') {
+          problems.push(`${rel}: put files directly in ${section}/${entry.name}/`)
+          continue
+        }
+        const items = fs.readdirSync(subDir, { withFileTypes: true })
+        if (!items.some(item => item.isFile() && WORK_INDEX.test(item.name))) {
+          problems.push(`${rel}: a Work folder needs an index file (index.zh.mdx or index.en.mdx)`)
+        }
+        for (const item of items) {
+          if (item.isDirectory() && hasMarkdown(path.join(subDir, item.name))) {
+            problems.push(`${rel}${item.name}/: a Work folder cannot contain folders`)
+          }
         }
       }
     }

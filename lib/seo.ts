@@ -3,7 +3,7 @@ import { absoluteUrl } from './site'
 import { pagePath, shareImagePath, type ShareTarget } from './share-paths'
 import { DEFAULT_LOCALE, LOCALES, type Locale } from './i18n/config'
 import { getDictionary } from './i18n'
-import type { Entry } from './entry-types'
+import type { Chapter, Entry } from './entry-types'
 
 export function summarize(description: string | undefined, body: string, max = 160): string {
   if (description && description.trim()) return description.trim()
@@ -83,5 +83,19 @@ export function buildEntryMetadata(entry: Entry, pageLang: Locale): Metadata {
     date: String(entry.frontMatter.date),
     contentLang: entry.lang,
     languages: entry.nativeLanguages,
+  })
+}
+
+// Metadata for one Chapter of a Work. Its URL is the Work's plus the chapter; the share images
+// are the Work's (shareImagePath ignores the chapter).
+export function buildChapterMetadata(chapter: Chapter, pageLang: Locale): Metadata {
+  const { work } = chapter
+  return buildPageMetadata({ ...work.target, chapter: chapter.slug }, pageLang, {
+    title: `${chapter.title} · ${work.frontMatter.title}`,
+    description: work.frontMatter.description,
+    body: chapter.content,
+    date: String(work.frontMatter.date),
+    contentLang: chapter.lang,
+    languages: chapter.nativeLanguages,
   })
 }

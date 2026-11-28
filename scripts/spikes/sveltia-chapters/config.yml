@@ -1,0 +1,113 @@
+# Spike: can Sveltia 0.217 edit novel Works (folder + index) and their Chapters, and a
+# Project's `versions` list? Run `npx tsx scripts/spikes/sveltia-chapters/serve.ts`, open
+# http://localhost:5174/, choose "Work with Local Repository" and pick the sample content repo
+# the script prints. Never point it at the real chuyue-content checkout.
+backend:
+  name: github
+  repo: spike/not-used
+  branch: main
+media_folder: /images
+public_folder: /images
+slug:
+  encoding: ascii
+  clean_accents: true
+i18n:
+  structure: multiple_files
+  locales: [en, zh]
+  default_locale: zh
+  initial_locales: [zh]
+collections:
+  # Q1: does a flat collection over portfolio/novel list only the top-level files, or also
+  # the files inside the Work folders?
+  - name: novel-short
+    label: "Spike · Novel · 短篇"
+    folder: portfolio/novel
+    extension: mdx
+    format: frontmatter
+    slug: "{{fields._slug}}"
+    i18n: true
+    fields:
+      - { name: title, label: Title, widget: string, i18n: true }
+      - { name: body, label: Body, widget: richtext, i18n: true }
+
+  # Q2: does path "{{slug}}/index" list exactly the Work index files, and write a new Work to
+  # portfolio/novel/<slug>/index.zh.mdx?
+  - name: novel-works
+    label: "Spike · Novel · 长篇"
+    folder: portfolio/novel
+    path: "{{slug}}/index"
+    extension: mdx
+    format: frontmatter
+    slug: "{{fields._slug}}"
+    i18n: true
+    fields:
+      - { name: title, label: Title, widget: string, i18n: true }
+      - { name: description, label: One-line summary, widget: text, required: false, i18n: true }
+      - { name: body, label: "Body (序, optional)", widget: richtext, required: false, i18n: true }
+
+  # Q3: does path "{{work}}/{{order}}" list the chapter files (and not the index files, thanks to
+  # the filter on `work`), group them by Work, and write a new chapter into the chosen Work's
+  # folder as <work>/<order>.zh.mdx?
+  - name: novel-chapters
+    label: "Spike · Novel · 章节"
+    folder: portfolio/novel
+    path: "{{work}}/{{order}}"
+    extension: mdx
+    format: frontmatter
+    slug: "{{order}}"
+    i18n: true
+    summary: "{{order}} · {{title}}"
+    filter: { field: work, pattern: "." }
+    view_groups:
+      default: work
+      groups:
+        - { name: work, label: 作品, field: work }
+    sortable_fields:
+      default: { field: order, direction: ascending }
+      fields: [order, title]
+    fields:
+      - name: work
+        label: 所属作品
+        widget: relation
+        collection: novel-works
+        value_field: "{{slug}}"
+        search_fields: [title]
+        display_fields: [title]
+        i18n: duplicate
+      - { name: order, label: "序号 (01, 02…)", widget: string, pattern: ['^\d{2,3}$', '两到三位数字'], i18n: duplicate }
+      - { name: label, label: "标签文字（可选，例如 第一幕）", widget: string, required: false, i18n: true }
+      - { name: title, label: 章节标题, widget: string, i18n: true }
+      - { name: body, label: 正文, widget: richtext, i18n: true }
+
+  # Q4: a `versions` list inside a Project form; can images/links inside the list be shared
+  # across languages (i18n: duplicate on sub-fields) while name/summary/body are per language?
+  - name: games
+    label: "Spike · Games（versions）"
+    folder: portfolio/games
+    extension: mdx
+    format: frontmatter
+    slug: "{{fields._slug}}"
+    i18n: true
+    fields:
+      - { name: title, label: Title, widget: string, i18n: true }
+      - name: versions
+        label: Versions
+        widget: list
+        required: false
+        i18n: true
+        summary: "{{fields.label}} · {{fields.name}}"
+        fields:
+          - { name: name, label: Name, widget: string, i18n: true }
+          - { name: label, label: "Tab text (V1)", widget: string, required: false, i18n: duplicate }
+          - { name: summary, label: One-line summary, widget: text, required: false, i18n: true }
+          - { name: images, label: Images, widget: image, multiple: true, required: false, i18n: duplicate }
+          - name: links
+            label: Links
+            widget: list
+            required: false
+            i18n: duplicate
+            fields:
+              - { name: url, label: URL, widget: string }
+              - { name: label, label: Label, widget: string, required: false }
+          - { name: body, label: Body, widget: richtext, i18n: true }
+      - { name: body, label: "Body（有 versions 时应为空）", widget: richtext, required: false, i18n: true }

@@ -204,6 +204,15 @@ export const en = {
     toggleSection: 'Show or hide subsections',
     backToTop: 'Back to top',
   },
+  // The folder stack: a Project's versions or a Work's chapters (CONTEXT.md).
+  folderStack: {
+    prologue: 'Prologue',
+    earlier: { version: '{n} earlier versions', chapter: '{n} earlier chapters' },
+    showEarlier: { version: 'Show the earlier versions', chapter: 'Show the earlier chapters' },
+    collapse: 'Collapse',
+    close: 'Close',
+    list: { version: 'Versions', chapter: 'Chapters' },
+  },
   readAloud: {
     listen: 'Listen',
     listenFromHere: 'Listen from here',

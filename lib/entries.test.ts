@@ -131,3 +131,87 @@ describe('entry', () => {
     expect(index.entry('portfolio', 'music', 'a', 'en')).toBeNull()
   })
 })
+
+describe('Works and Chapters', () => {
+  function work() {
+    write('portfolio/novel/short.zh.mdx', '---\ntitle: "短篇"\ndate: "2025-01-01"\n---\n\n正文')
+    write('portfolio/novel/day/index.zh.mdx', '---\ntitle: "意识消逝之日"\ndate: "2026-10-13"\n---\n')
+    write('portfolio/novel/day/index.en.mdx', '---\ntitle: "The Day"\ndate: "2026-10-13"\n---\n')
+    write('portfolio/novel/day/02.zh.mdx', '---\ntitle: "2"\n---\n\n第二章')
+    write('portfolio/novel/day/01.zh.mdx', '---\ntitle: "1"\nlabel: "第一章"\n---\n\n第一章')
+    write('portfolio/novel/day/01.en.mdx', '---\ntitle: "One"\n---\n\nChapter one')
+  }
+
+  it('reads a folder as one Work next to single-file Projects', () => {
+    work()
+    const slugs = createContentIndex(dir).entries('portfolio', 'zh', 'novel').map(e => e.slug)
+    expect(slugs.sort()).toEqual(['day', 'short'])
+  })
+
+  it('lists chapters in file-name order, with labels defaulting to the slug', () => {
+    work()
+    const day = createContentIndex(dir).entry('portfolio', 'novel', 'day', 'zh')!
+    expect(day.chapters.map(c => [c.slug, c.label, c.title])).toEqual([
+      ['01', '第一章', '1'],
+      ['02', '02', '2'],
+    ])
+    expect(createContentIndex(dir).entry('portfolio', 'novel', 'short', 'zh')!.chapters).toEqual([])
+  })
+
+  it('falls back per chapter when a chapter is not translated', () => {
+    work()
+    const day = createContentIndex(dir).entry('portfolio', 'novel', 'day', 'en')!
+    expect(day.chapters.map(c => [c.slug, c.lang, c.isFallback, c.nativeLanguages])).toEqual([
+      ['01', 'en', false, ['en', 'zh']],
+      ['02', 'zh', true, ['zh']],
+    ])
+  })
+
+  it('returns one chapter with its text and its Work', () => {
+    work()
+    const index = createContentIndex(dir)
+    const ch = index.chapter('novel', 'day', '01', 'en')!
+    expect(ch).toMatchObject({ slug: '01', title: 'One', lang: 'en', work: { slug: 'day', lang: 'en' } })
+    expect(ch.content.trim()).toBe('Chapter one')
+    expect(index.chapter('novel', 'day', '09', 'en')).toBeNull()
+    expect(index.chapter('novel', 'short', '01', 'en')).toBeNull()
+  })
+
+  it('names the folder when a Work has no index, a subfolder or an untitled chapter', () => {
+    write('portfolio/novel/day/01.zh.mdx', '---\ntitle: "1"\n---\n')
+    expect(() => createContentIndex(dir).entries('portfolio', 'zh')).toThrow('portfolio/novel/day/: a Work folder needs an index file')
+
+    write('portfolio/novel/day/index.zh.mdx', '---\ntitle: "作品"\n---\n')
+    write('portfolio/novel/day/extra/x.zh.mdx', '---\ntitle: "x"\n---\n')
+    expect(() => createContentIndex(dir).entries('portfolio', 'zh')).toThrow('portfolio/novel/day/extra/')
+
+    fs.rmSync(path.join(dir, 'portfolio/novel/day/extra'), { recursive: true })
+    write('portfolio/novel/day/02.zh.mdx', '---\nlabel: "二"\n---\n')
+    expect(() => createContentIndex(dir).entries('portfolio', 'zh')).toThrow('portfolio/novel/day/02.zh.mdx: a chapter needs a title')
+  })
+})
+
+describe('versions', () => {
+  it('normalizes the versions list of a Project', () => {
+    write(
+      'portfolio/games/signal.en.mdx',
+      '---\ntitle: "Signal"\nversions:\n  - name: "Over-Clock"\n    links: "https://github.com/x/a"\n    body: "## A"\n  - name: "Signal Android"\n---\n'
+    )
+    const [p] = createContentIndex(dir).entries('portfolio', 'en')
+    expect(p.frontMatter.versions.map(v => [v.index, v.label, v.name])).toEqual([
+      [1, 'V1', 'Over-Clock'],
+      [2, 'V2', 'Signal Android'],
+    ])
+    expect(p.frontMatter.versions[0].links).toEqual([{ url: 'https://github.com/x/a' }])
+  })
+
+  it('gives a Project without versions an empty list', () => {
+    write('portfolio/games/plain.en.mdx', '---\ntitle: "Plain"\n---\n\nBody')
+    expect(createContentIndex(dir).entries('portfolio', 'en')[0].frontMatter.versions).toEqual([])
+  })
+
+  it('refuses a body next to versions', () => {
+    write('portfolio/games/both.en.mdx', '---\ntitle: "Both"\nversions:\n  - name: "V"\n---\n\nStray text')
+    expect(() => createContentIndex(dir).entries('portfolio', 'en')).toThrow('portfolio/games/both.en.mdx: a Project with `versions` must have an empty body')
+  })
+})

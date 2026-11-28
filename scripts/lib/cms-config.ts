@@ -55,8 +55,38 @@ function linkListField(name: string, label: string): CmsField {
   })
 }
 
-function bodyField(): CmsField {
-  return localField({ name: 'body', label: 'Body', widget: 'richtext' })
+function bodyField(label = 'Body', required = true): CmsField {
+  return localField({ name: 'body', label, widget: 'richtext', ...(required ? {} : { required: false }) })
+}
+
+// A Project's versions (lib/frontmatter.ts, Version): edited inside the Project's own form as a
+// list that folds and reorders. Each language file keeps its own list, so names and text are
+// translated; tab text, images and links are the same in both and are copied across.
+function versionsField(): CmsField {
+  return localField({
+    name: 'versions',
+    label: 'Versions (in order; the page opens the last one)',
+    widget: 'list',
+    required: false,
+    summary: '{{fields.label}} · {{fields.name}}',
+    fields: [
+      localField({ name: 'name', label: 'Name', widget: 'string' }),
+      sharedField({ name: 'label', label: 'Tab text (default V1, V2…)', widget: 'string', required: false }),
+      localField({ name: 'summary', label: 'One-line summary', widget: 'text', required: false }),
+      sharedField({ name: 'images', label: 'Images', widget: 'image', multiple: true, required: false }),
+      sharedField({
+        name: 'links',
+        label: 'Links',
+        widget: 'list',
+        required: false,
+        fields: [
+          { name: 'url', label: 'URL', widget: 'string' },
+          { name: 'label', label: 'Button text', widget: 'string', required: false },
+        ],
+      }),
+      localField({ name: 'body', label: 'Body', widget: 'richtext' }),
+    ],
+  })
 }
 
 function blogFields(group: BlogGroup): CmsField[] {
@@ -117,9 +147,39 @@ function portfolioFields(category: PortfolioCategory): CmsField[] {
     fields.push(linkListField('demo', 'Demo links'))
   }
   fields.push(linkListField('website', 'Website links'))
-  fields.push(bodyField())
+  if (!NO_CODE.includes(category)) {
+    fields.push(versionsField())
+    // With versions the page shows only the versions, and the build refuses a body next to them.
+    fields.push(bodyField('Body (leave empty when the project has versions)', false))
+  } else {
+    fields.push(bodyField())
+  }
   return fields
 }
+
+// A chapter of a Work (portfolio/<category>/<work>/<order>.<lang>.mdx). The Work and the order
+// are saved in the file too: the CMS builds the path from them.
+function chapterFields(worksCollection: string): CmsField[] {
+  return [
+    sharedField({
+      name: 'work',
+      label: 'Work',
+      widget: 'relation',
+      collection: worksCollection,
+      value_field: '{{slug}}',
+      search_fields: ['title'],
+      display_fields: ['title'],
+    }),
+    sharedField({ name: 'order', label: 'Order (01, 02…)', widget: 'string', pattern: ['^\\d{2,3}$', 'Two or three digits, e.g. 01'] }),
+    localField({ name: 'label', label: 'Tab text (optional, e.g. 第一幕; default is the order)', widget: 'string', required: false }),
+    localField({ name: 'title', label: 'Title', widget: 'string' }),
+    bodyField(),
+  ]
+}
+
+// Categories whose long pieces are Works: a folder with an index file and one file per chapter
+// (docs/adr/0002). Their single-file pieces stay in the category's own collection.
+const WORK_CATEGORIES: readonly PortfolioCategory[] = ['novel']
 
 // The rating scale (content/blog/ratings.{en,zh}.yml, see lib/ratings.ts): a full default set
 // and optional per-category overrides. Each language file is edited on its own, so every field
@@ -197,20 +257,54 @@ export function buildCmsConfig({ repo, branch }: CmsOptions): Record<string, unk
   )
 
   const portfolioCollections = getGroups('portfolio').flatMap(group =>
-    group.categories.map(category => ({
-      name: `portfolio-${category}`,
-      label: `Portfolio · ${en.portfolio.categories[category]}`,
-      folder: `portfolio/${category}`,
-      extension: 'mdx',
-      format: 'frontmatter',
-      create: true,
-      // Chinese titles cannot become ASCII slugs, so the editor asks for the slug instead.
-      slug: '{{fields._slug}}',
-      i18n: true,
-      media_folder: `/images/portfolio/${category}`,
-      public_folder: `/images/portfolio/${category}`,
-      fields: portfolioFields(category),
-    }))
+    group.categories.flatMap(category => {
+      const shared = {
+        folder: `portfolio/${category}`,
+        extension: 'mdx',
+        format: 'frontmatter',
+        create: true,
+        i18n: true,
+        media_folder: `/images/portfolio/${category}`,
+        public_folder: `/images/portfolio/${category}`,
+      }
+      const name = en.portfolio.categories[category]
+      const single = {
+        name: `portfolio-${category}`,
+        label: `Portfolio · ${name}`,
+        ...shared,
+        // Chinese titles cannot become ASCII slugs, so the editor asks for the slug instead.
+        slug: '{{fields._slug}}',
+        fields: portfolioFields(category),
+      }
+      if (!WORK_CATEGORIES.includes(category)) return [single]
+      const works = `portfolio-${category}-works`
+      return [
+        single,
+        {
+          name: works,
+          label: `Portfolio · ${name} · Works`,
+          ...shared,
+          path: '{{slug}}/index',
+          slug: '{{fields._slug}}',
+          fields: portfolioFields(category).map(field =>
+            field.name === 'body' ? bodyField('Prologue (optional; empty opens chapter 1)', false) : field
+          ),
+        },
+        {
+          name: `portfolio-${category}-chapters`,
+          label: `Portfolio · ${name} · Chapters`,
+          ...shared,
+          path: '{{work}}/{{order}}',
+          slug: '{{order}}',
+          summary: '{{order}} · {{title}}',
+          // Only chapter files carry `work`; the Works' index files do not.
+          filter: { field: 'work', pattern: '.' },
+          view_groups: { default: 'work', groups: [{ name: 'work', label: 'Work', field: 'work' }] },
+          sortable_fields: { default: { field: 'order', direction: 'ascending' }, fields: ['order', 'title'] },
+          fields: chapterFields(works),
+        },
+      ]
+    })
   )
 
   return {

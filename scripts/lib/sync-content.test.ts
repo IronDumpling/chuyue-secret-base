@@ -63,6 +63,21 @@ describe('assertContentLayout', () => {
     expect(() => assertContentLayout(contentDir)).toThrow('blog/music/review/: put files directly in blog/music/')
   })
 
+  it('accepts a Work folder in a portfolio category', () => {
+    write(path.join(contentDir, 'portfolio/novel/day/index.zh.mdx'))
+    write(path.join(contentDir, 'portfolio/novel/day/01.zh.mdx'))
+    expect(() => assertContentLayout(contentDir)).not.toThrow()
+  })
+
+  it('fails on a Work folder without an index file or with a folder inside', () => {
+    write(path.join(contentDir, 'portfolio/novel/day/01.zh.mdx'))
+    expect(() => assertContentLayout(contentDir)).toThrow('portfolio/novel/day/: a Work folder needs an index file')
+
+    write(path.join(contentDir, 'portfolio/novel/day/index.zh.mdx'))
+    write(path.join(contentDir, 'portfolio/novel/day/part/02.zh.mdx'))
+    expect(() => assertContentLayout(contentDir)).toThrow('portfolio/novel/day/part/: a Work folder cannot contain folders')
+  })
+
   it('fails on a post that sits directly in the section', () => {
     write(path.join(contentDir, 'portfolio/stray.mdx'))
     expect(() => assertContentLayout(contentDir)).toThrow('portfolio/stray.mdx: put posts in a category folder')

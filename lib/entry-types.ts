@@ -3,12 +3,12 @@
 
 import type { Locale } from './i18n/config'
 import type { BlogCategory, BlogGroup, PortfolioCategory, PortfolioGroup, Section } from './taxonomy'
-import type { Link } from './frontmatter'
+import type { Link, Version } from './frontmatter'
 import type { ShareTarget } from './share-paths'
 import type { ProjectContext } from './portfolio-utils'
 
 // Re-exported for existing callers that import Link from here.
-export type { Link }
+export type { Link, Version }
 
 export interface BlogFrontMatter {
   title: string
@@ -35,6 +35,7 @@ export interface PortfolioFrontMatter {
   github: Link[] // normalized by lib/entries.ts from string | object | list
   demo: Link[]
   website: Link[]
+  versions: Version[] // [] when the Project has a single version; see CONTEXT.md
 }
 
 interface FrontMatterOf {
@@ -51,6 +52,23 @@ export interface Entry<S extends Section = Section> {
   isFallback: boolean // true when it is not the language the page asked for
   target: ShareTarget // section, category and slug: everything a URL is built from
   nativeLanguages: Locale[] // languages this entry is really written in
+  chapters: ChapterRef[] // a Work's chapters in order; [] for a single-file entry
+}
+
+// One Chapter of a Work (a Project stored as a folder), as listed on every page of the Work.
+export interface ChapterRef {
+  slug: string // file name without the language, e.g. '01'; the URL segment after the Work
+  title: string
+  label: string // tab text; defaults to the slug
+  lang: Locale // language the chapter is in
+  isFallback: boolean
+  nativeLanguages: Locale[]
+}
+
+// A Chapter with its text, and the Work it belongs to (in the same requested language).
+export interface Chapter extends ChapterRef {
+  content: string
+  work: Entry<'portfolio'>
 }
 
 export type BlogPost = Entry<'blog'>

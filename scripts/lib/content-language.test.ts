@@ -127,6 +127,26 @@ describe('assertContentLanguages', () => {
     expect(() => assertContentLanguages(contentDir)).toThrow(/a\.mdx[\s\S]*b\.en\.mdx/)
   })
 
+  it('checks a Work: the index like a Project (empty body allowed), chapters by their text only', () => {
+    post('portfolio/novel/day/index.zh.mdx', { title: '意识消逝之日' }, '')
+    post('portfolio/novel/day/01.zh.mdx', { title: '1' }, zhBody)
+    expect(checkContentLanguages(contentDir)).toEqual([])
+
+    post('portfolio/novel/day/02.zh.mdx', { title: '2' }, enBody)
+    post('portfolio/novel/day/index.en.mdx', { title: '意识' }, '')
+    expect(checkContentLanguages(contentDir)).toEqual([
+      'portfolio/novel/day/02.zh.mdx: named .zh but only 0% of its text is Chinese. Write it in Chinese, or rename it .en',
+      'portfolio/novel/day/index.en.mdx: the title or description is written in Chinese',
+    ])
+  })
+
+  it('reads the text of a Project with versions from the versions', () => {
+    post('portfolio/games/signal.zh.mdx', { title: '信号', versions: [{ name: 'V1', body: zhBody }] }, '')
+    expect(checkContentLanguages(contentDir)).toEqual([])
+    post('portfolio/games/signal.zh.mdx', { title: '信号', versions: [{ name: 'V1', body: enBody }] }, '')
+    expect(checkContentLanguages(contentDir)[0]).toMatch(/signal\.zh\.mdx: named \.zh but only/)
+  })
+
   it('does nothing for clean content', () => {
     post('blog/films/her.en.mdx', en, enBody)
     expect(() => assertContentLanguages(contentDir)).not.toThrow()

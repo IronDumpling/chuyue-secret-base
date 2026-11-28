@@ -12,6 +12,7 @@ const index = createContentIndex(path.join(process.cwd(), 'content'), {
 
 export const getEntries = index.entries
 export const getEntry = index.entry
+export const getChapter = index.chapter
 
 const ratings = createRatingsSource(path.join(process.cwd(), 'content'), {
   cache: process.env.NODE_ENV !== 'development',

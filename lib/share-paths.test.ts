@@ -16,6 +16,12 @@ describe('share paths', () => {
     expect(shareImagePath(t, 'og', 'zh')).toBe('/share/og/zh/portfolio/applications/pact.jpg')
   })
 
+  it('adds the chapter to the page path but shares the Work images', () => {
+    const t = { kind: 'portfolio', category: 'novel', slug: 'day', chapter: '02' } as const
+    expect(pagePath(t, 'zh')).toBe('/zh/portfolio/novel/day/02/')
+    expect(shareImagePath(t, 'og', 'zh')).toBe('/share/og/zh/portfolio/novel/day.jpg')
+  })
+
   it('has one site card per language', () => {
     expect(siteOgPath('en')).toBe('/share/og/en/site.jpg')
     expect(siteOgPath('zh')).toBe('/share/og/zh/site.jpg')

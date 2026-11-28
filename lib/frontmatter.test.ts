@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeFrontMatter, normalizeLinks } from './frontmatter'
+import { normalizeFrontMatter, normalizeLinks, normalizeVersions } from './frontmatter'
 
 describe('normalizeFrontMatter', () => {
   it('turns Date values into YYYY-MM-DD strings', () => {
@@ -41,5 +41,31 @@ describe('normalizeLinks', () => {
 
   it('returns an empty list for an empty list', () => {
     expect(normalizeLinks([])).toEqual([])
+  })
+})
+
+describe('normalizeVersions', () => {
+  it('turns a missing value into an empty list', () => {
+    expect(normalizeVersions(undefined, 'f')).toEqual([])
+    expect(normalizeVersions(null, 'f')).toEqual([])
+  })
+
+  it('numbers versions from 1 and fills in the default label', () => {
+    const out = normalizeVersions(
+      [
+        { name: 'Over-Clock Survivor', links: 'https://github.com/x/a', body: '## A' },
+        { name: 'Signal Android', label: 'Final', summary: '  Last one ', images: ['/a.png'] },
+      ],
+      'f'
+    )
+    expect(out).toEqual([
+      { index: 1, name: 'Over-Clock Survivor', label: 'V1', images: [], links: [{ url: 'https://github.com/x/a' }], body: '## A' },
+      { index: 2, name: 'Signal Android', label: 'Final', summary: 'Last one', images: ['/a.png'], links: [], body: '' },
+    ])
+  })
+
+  it('names the file when the list is malformed', () => {
+    expect(() => normalizeVersions('v1', 'games/x.en.mdx')).toThrow('games/x.en.mdx')
+    expect(() => normalizeVersions([{ label: 'V1' }], 'games/x.en.mdx')).toThrow('version 1 has no name')
   })
 })

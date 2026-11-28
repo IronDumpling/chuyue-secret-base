@@ -2,7 +2,7 @@ import { compileMDX } from 'next-mdx-remote/rsc'
 import remarkGfm from 'remark-gfm'
 import rehypeSlug from 'rehype-slug'
 import MDXContentImage from '@/components/shared/MDXContentImage'
-import { rehypeCollectHeadings, type TocHeading } from '@/lib/rehype-collect-headings'
+import { rehypeCollectHeadings, rehypePrefixHeadingIds, type TocHeading } from '@/lib/rehype-collect-headings'
 
 // Default components that can be used in MDX
 const components = {
@@ -11,7 +11,11 @@ const components = {
 
 // Renders the body and, from the same pipeline, lists its headings for the table of
 // contents: rehype-slug gives each heading its id and the collector reads those ids back.
-export async function renderMDX(source: string): Promise<{ content: React.ReactElement; headings: TocHeading[] }> {
+// `idPrefix` keeps ids apart when one page renders several bodies (a Project's versions).
+export async function renderMDX(
+  source: string,
+  { idPrefix }: { idPrefix?: string } = {}
+): Promise<{ content: React.ReactElement; headings: TocHeading[] }> {
   const headings: TocHeading[] = []
   const { content } = await compileMDX({
     source,
@@ -19,7 +23,11 @@ export async function renderMDX(source: string): Promise<{ content: React.ReactE
     options: {
       mdxOptions: {
         remarkPlugins: [remarkGfm],
-        rehypePlugins: [rehypeSlug, [rehypeCollectHeadings, headings]],
+        rehypePlugins: [
+          rehypeSlug,
+          ...(idPrefix ? [[rehypePrefixHeadingIds, idPrefix] as [typeof rehypePrefixHeadingIds, string]] : []),
+          [rehypeCollectHeadings, headings],
+        ],
       },
     },
   })

@@ -38,3 +38,18 @@ export function rehypeCollectHeadings(out: TocHeading[]) {
     walk(tree)
   }
 }
+
+// Prefixes every heading id, for pages that render several bodies at once (a Project's
+// versions all carry a "Key Features"). Runs after rehype-slug and before the collector.
+export function rehypePrefixHeadingIds(prefix: string) {
+  return (tree: HastNode) => {
+    const walk = (node: HastNode) => {
+      const id = node.properties?.id
+      if (node.type === 'element' && node.tagName && /^h[1-6]$/.test(node.tagName) && typeof id === 'string' && id) {
+        node.properties!.id = `${prefix}${id}`
+      }
+      node.children?.forEach(walk)
+    }
+    walk(tree)
+  }
+}

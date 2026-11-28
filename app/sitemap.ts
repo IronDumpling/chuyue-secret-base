@@ -42,6 +42,19 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   for (const { section, priority, freq } of sections) {
     for (const entry of getEntries(section, DEFAULT_LOCALE)) {
+      // A Work's chapters are pages of their own, next to the Work's page (its contents).
+      for (const chapter of entry.chapters) {
+        const urlFor = (lang: Locale) => absoluteUrl(pagePath({ ...entry.target, chapter: chapter.slug }, lang))
+        for (const lang of chapter.nativeLanguages) {
+          entries.push({
+            url: urlFor(lang),
+            lastModified: new Date(entry.frontMatter.date),
+            changeFrequency: freq,
+            priority,
+            alternates: { languages: languageLinks(urlFor, chapter.nativeLanguages) },
+          })
+        }
+      }
       const urlFor = (lang: Locale) => absoluteUrl(pagePath(entry.target, lang))
       for (const lang of entry.nativeLanguages) {
         entries.push({
