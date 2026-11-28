@@ -7,7 +7,7 @@ import type { Link, Version } from './frontmatter'
 import type { ShareTarget } from './share-paths'
 import type { ProjectContext } from './portfolio-utils'
 
-// Re-exported for existing callers that import Link from here.
+// Re-exported so pages can take the frontmatter types from one place.
 export type { Link, Version }
 
 export interface BlogFrontMatter {
@@ -61,7 +61,6 @@ export interface ChapterRef {
   title: string
   label: string // tab text; defaults to the slug
   lang: Locale // language the chapter is in
-  isFallback: boolean
   nativeLanguages: Locale[]
 }
 

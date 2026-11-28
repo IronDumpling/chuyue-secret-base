@@ -1,7 +1,8 @@
 import fs from 'fs'
 import path from 'path'
 import matter from 'gray-matter'
-import { parseContentFilename } from '../../lib/content-lang'
+import { isWorkIndex, parseContentFilename } from '../../lib/content-lang'
+import { normalizeVersions, type Version as Version_ } from '../../lib/frontmatter'
 import type { Locale } from '../../lib/i18n/config'
 
 // Share of Chinese characters, among Chinese characters and Latin letters, that an English
@@ -42,22 +43,27 @@ interface Version {
   chapter?: boolean
 }
 
-// The words of a file: its body, or, for a Project whose text lives in `versions`, those.
-function textOf(data: Record<string, unknown>, body: string): string {
-  if (body.trim() || !Array.isArray(data.versions)) return body
-  return data.versions
-    .map(v => (v && typeof v === 'object' ? ['name', 'summary', 'body'].map(k => (v as Record<string, unknown>)[k] ?? '').join('\n') : ''))
-    .join('\n')
+// The words of a file: its body, and for a Project whose text lives in `versions`, those (read
+// the way the site reads them). A malformed list is the loader's to report, not this check's.
+function textOf(file: string, data: Record<string, unknown>, body: string): string {
+  let versions: Version_[] = []
+  try {
+    versions = normalizeVersions(data.versions, file)
+  } catch {
+    versions = []
+  }
+  return [body, ...versions.flatMap(v => [v.name, v.summary ?? '', v.body])].join('\n')
 }
 
 function checkVersion({ file, lang, data, body, chapter }: Version): string[] {
   const problems: string[] = []
-  const text = textOf(data, body)
-  // An empty body (a Work's index without a prologue) has no language to check.
-  const bodyShare = text.trim() ? cjkShare(text) : lang === 'en' ? 0 : 1
+  const text = textOf(file, data, body)
+  // A file without text (a Work's index without a prologue) has no language to check.
+  const hasText = text.trim().length > 0
+  const bodyShare = cjkShare(text)
 
   if (lang === 'en') {
-    if (bodyShare > EN_MAX_CJK) {
+    if (hasText && bodyShare > EN_MAX_CJK) {
       problems.push(
         `${file}: named .en but ${percent(bodyShare)} of its text is Chinese. Move the Chinese into a .zh file`
       )
@@ -67,7 +73,7 @@ function checkVersion({ file, lang, data, body, chapter }: Version): string[] {
       problems.push(`${file}: the title or description is written in Chinese`)
     }
   } else {
-    if (bodyShare < ZH_MIN_CJK) {
+    if (hasText && bodyShare < ZH_MIN_CJK) {
       problems.push(
         `${file}: named .zh but only ${percent(bodyShare)} of its text is Chinese. Write it in Chinese, or rename it .en`
       )
@@ -128,7 +134,7 @@ export function checkContentLanguages(contentDir: string): string[] {
           }
 
           const { data, content } = matter(fs.readFileSync(path.join(dir, entry.name), 'utf8'))
-          const chapter = work !== null && parsed.slug !== 'index'
+          const chapter = work !== null && !isWorkIndex(entry.name)
           const version: Version = { file, lang: parsed.lang, data, body: content, chapter }
           problems.push(...checkVersion(version))
           if (chapter) continue

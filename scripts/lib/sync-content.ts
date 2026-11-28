@@ -1,8 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { getCategories, isValidCategory } from '../../lib/taxonomy'
-
-const WORK_INDEX = /^index(\.[a-z]{2})?\.mdx?$/
+import { isWorkIndex } from '../../lib/content-lang'
 
 function hasMarkdown(dir: string): boolean {
   if (!fs.existsSync(dir)) return false
@@ -59,7 +58,7 @@ export function assertContentLayout(contentDir: string): void {
           continue
         }
         const items = fs.readdirSync(subDir, { withFileTypes: true })
-        if (!items.some(item => item.isFile() && WORK_INDEX.test(item.name))) {
+        if (!items.some(item => item.isFile() && isWorkIndex(item.name))) {
           problems.push(`${rel}: a Work folder needs an index file (index.zh.mdx or index.en.mdx)`)
         }
         for (const item of items) {

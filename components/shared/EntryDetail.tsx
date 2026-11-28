@@ -20,6 +20,7 @@ import { localePath } from '@/lib/i18n/paths'
 import { getDictionary } from '@/lib/i18n'
 import { TOC_MIN_HEADINGS } from '@/lib/toc'
 import { FOLDER_STACK_ID, PROLOGUE_HASH, versionHash } from '@/lib/folder-stack'
+import { pagePath } from '@/lib/share-paths'
 import type { TocHeading } from '@/lib/rehype-collect-headings'
 import type { Locale } from '@/lib/i18n/config'
 import type { Section } from '@/lib/taxonomy'
@@ -41,10 +42,23 @@ interface EntryDetailProps {
   chapter?: Chapter
 }
 
+type Dictionary = ReturnType<typeof getDictionary>
+
+// What differs between a plain body, a Project's versions and a Work's chapters. The page
+// layout calls these without knowing which kind it has.
 interface Body {
   node: ReactNode // the body column below the link tiles
-  headings: TocHeading[] | TocHeading[][] // one list, or one per version
+  toc: (variant: 'sidebar' | 'floating') => ReactNode
+  hasToc: boolean
   contentLang: Locale
+  wrap?: (page: ReactNode) => ReactNode // state the body shares with the rest of the page
+}
+
+function plainToc(headings: TocHeading[], t: Dictionary): Pick<Body, 'toc' | 'hasToc'> {
+  return {
+    toc: variant => <TableOfContents headings={headings} labels={t.toc} variant={variant} />,
+    hasToc: headings.length >= TOC_MIN_HEADINGS,
+  }
 }
 
 // The page of one Post or Project. Owns the layout and the DOM contract the table of
@@ -54,14 +68,14 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
   const section = entry.target.kind
   const { title, description, images } = entry.frontMatter
   const t = getDictionary(lang)
-  const versions = section === 'portfolio' ? (entry as Entry<'portfolio'>).frontMatter.versions : []
+  const versions = entry.target.kind === 'portfolio' ? (entry as Entry<'portfolio'>).frontMatter.versions : []
 
   const body: Body =
     versions.length > 0
-      ? await versionsBody(entry, versions, lang)
+      ? await versionsBody(entry, versions, t)
       : entry.chapters.length > 0
-        ? await workBody(entry, chapter, lang)
-        : await plainBody(entry)
+        ? await workBody(entry, chapter, lang, t)
+        : await plainBody(entry, t)
 
   // One row of same-size icon tiles. The primary link (demo > website > github, see
   // lib/link-icon.ts) is accented; secondary links and Share are neutral.
@@ -70,22 +84,12 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
   const secondary = secondaryLinks(links, primary)
   const shareTarget = chapter ? { ...entry.target, chapter: chapter.slug } : entry.target
 
-  const perVersion = versions.length > 0
-  const allHeadings = (perVersion ? (body.headings as TocHeading[][]) : [body.headings as TocHeading[]])
-  const hasToc = allHeadings.some(list => list.length >= TOC_MIN_HEADINGS)
-  const toc = (variant: 'sidebar' | 'floating') =>
-    perVersion ? (
-      <VersionToc headings={body.headings as TocHeading[][]} labels={t.toc} variant={variant} />
-    ) : (
-      <TableOfContents headings={body.headings as TocHeading[]} labels={t.toc} variant={variant} />
-    )
-
   const page = (
-    <ReadAloudProvider lang={body.contentLang} title={title} hasToc={hasToc}>
+    <ReadAloudProvider lang={body.contentLang} title={title} hasToc={body.hasToc}>
       {/* Wide screens: three columns with the table of contents in the left gutter, so the
           body column keeps its width and stays centred. */}
       <div className="container max-w-4xl xl:grid xl:max-w-none xl:grid-cols-[1fr_minmax(0,52rem)_1fr] xl:gap-8">
-        <aside className="hidden xl:block">{toc('sidebar')}</aside>
+        <aside className="hidden xl:block">{body.toc('sidebar')}</aside>
         <div className="min-w-0">
           <FallbackNotice pageLang={lang} contentLang={body.contentLang} />
           {/* Header */}
@@ -120,18 +124,18 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
           {body.node}
         </div>
       </div>
-      <div className="xl:hidden">{toc('floating')}</div>
+      <div className="xl:hidden">{body.toc('floating')}</div>
     </ReadAloudProvider>
   )
 
   return (
     <article className="toc-shift section bg-white dark:bg-gray-900">
-      {perVersion ? <VersionsProvider count={versions.length}>{page}</VersionsProvider> : page}
+      {body.wrap ? body.wrap(page) : page}
     </article>
   )
 }
 
-async function plainBody(entry: Entry): Promise<Body> {
+async function plainBody(entry: Entry, t: Dictionary): Promise<Body> {
   const { content, headings } = await renderMDX(entry.content)
   return {
     node: (
@@ -139,7 +143,7 @@ async function plainBody(entry: Entry): Promise<Body> {
         {content}
       </div>
     ),
-    headings,
+    ...plainToc(headings, t),
     contentLang: entry.lang,
   }
 }
@@ -161,8 +165,7 @@ function versionSource(v: Version): string {
   return pictures ? `${pictures}\n\n${v.body}` : v.body
 }
 
-async function versionsBody(entry: Entry, versions: Version[], lang: Locale): Promise<Body> {
-  const t = getDictionary(lang)
+async function versionsBody(entry: Entry, versions: Version[], t: Dictionary): Promise<Body> {
   const rendered = await Promise.all(versions.map(v => renderMDX(versionSource(v), { idPrefix: `v${v.index}-` })))
   const items: FolderItem[] = versions.map(v => ({
     key: `v${v.index}`,
@@ -170,9 +173,8 @@ async function versionsBody(entry: Entry, versions: Version[], lang: Locale): Pr
     title: v.name,
     href: versionHash(v.index - 1),
   }))
-  const panels = versions.map((v, i) =>
-    (
-      <div key={v.index}>
+  const panels = versions.map((v, i) => (
+    <div key={v.index}>
         {folderHeading(
           v.name,
           <>
@@ -186,34 +188,33 @@ async function versionsBody(entry: Entry, versions: Version[], lang: Locale): Pr
             )}
           </>
         )}
-        <div lang={entry.lang} className={PROSE}>
-          {rendered[i].content}
-        </div>
+      <div lang={entry.lang} className={PROSE}>
+        {rendered[i].content}
       </div>
-    )
-  )
+    </div>
+  ))
+  const headings = rendered.map(r => r.headings)
   return {
-    node: (
-      <VersionStack items={items} panels={panels} labels={t.folderStack} />
-    ),
-    headings: rendered.map(r => r.headings),
+    node: <VersionStack items={items} panels={panels} labels={t.folderStack} />,
+    // The table of contents follows the open version (VersionsProvider, in `wrap`).
+    toc: variant => <VersionToc headings={headings} labels={t.toc} variant={variant} />,
+    hasToc: headings.some(list => list.length >= TOC_MIN_HEADINGS),
     contentLang: entry.lang,
+    wrap: page => <VersionsProvider count={versions.length}>{page}</VersionsProvider>,
   }
 }
 
-async function workBody(entry: Entry, chapter: Chapter | undefined, lang: Locale): Promise<Body> {
-  const t = getDictionary(lang)
-  const workPath = localePath(lang, `/portfolio/${entry.target.category}/${entry.slug}`)
+async function workBody(entry: Entry, chapter: Chapter | undefined, lang: Locale, t: Dictionary): Promise<Body> {
+  const workPath = pagePath(entry.target, lang)
   const hasPrologue = entry.content.trim().length > 0
+  const prologue = t.folderStack.prologue
   const items: FolderItem[] = [
-    ...(hasPrologue
-      ? [{ key: 'prologue', label: t.folderStack.prologue, title: t.folderStack.prologue, href: `${workPath}${PROLOGUE_HASH}` }]
-      : []),
+    ...(hasPrologue ? [{ key: 'prologue', label: prologue, title: prologue, href: `${workPath}${PROLOGUE_HASH}` }] : []),
     ...entry.chapters.map(c => ({
       key: c.slug,
       label: c.label,
       title: c.title,
-      href: `${localePath(lang, `/portfolio/${entry.target.category}/${entry.slug}/${c.slug}`)}#${FOLDER_STACK_ID}`,
+      href: `${pagePath({ ...entry.target, chapter: c.slug }, lang)}#${FOLDER_STACK_ID}`,
     })),
   ]
   // A chapter's page shows that chapter; the Work's page holds the prologue (closed at first).
@@ -227,7 +228,6 @@ async function workBody(entry: Entry, chapter: Chapter | undefined, lang: Locale
     node: (
       <WorkStack
         items={items}
-        hasPrologue={hasPrologue}
         chapterIndex={chapter ? index : undefined}
         closeHref={`${workPath}#${FOLDER_STACK_ID}`}
         labels={t.folderStack}
@@ -240,7 +240,7 @@ async function workBody(entry: Entry, chapter: Chapter | undefined, lang: Locale
         )}
       </WorkStack>
     ),
-    headings,
+    ...plainToc(headings, t),
     contentLang,
   }
 }

@@ -14,7 +14,7 @@ const components = {
 // `idPrefix` keeps ids apart when one page renders several bodies (a Project's versions).
 export async function renderMDX(
   source: string,
-  { idPrefix }: { idPrefix?: string } = {}
+  { idPrefix = '' }: { idPrefix?: string } = {}
 ): Promise<{ content: React.ReactElement; headings: TocHeading[] }> {
   const headings: TocHeading[] = []
   const { content } = await compileMDX({
@@ -25,7 +25,7 @@ export async function renderMDX(
         remarkPlugins: [remarkGfm],
         rehypePlugins: [
           rehypeSlug,
-          ...(idPrefix ? [[rehypePrefixHeadingIds, idPrefix] as [typeof rehypePrefixHeadingIds, string]] : []),
+          [rehypePrefixHeadingIds, idPrefix],
           [rehypeCollectHeadings, headings],
         ],
       },

@@ -125,7 +125,11 @@ function blogFields(group: BlogGroup): CmsField[] {
   return fields
 }
 
-function portfolioFields(category: PortfolioCategory): CmsField[] {
+// `body` replaces the default body field, e.g. the optional prologue of a Work.
+function portfolioFields(category: PortfolioCategory, body?: CmsField): CmsField[] {
+  // Pictures and writing have no code repository, live demo or versions. Games do, though they
+  // sit in the Art group, so this follows the category, not the group.
+  const hasCode = !NO_CODE.includes(category)
   const fields: CmsField[] = [
     localField({ name: 'title', label: 'Title', widget: 'string' }),
     localField({ name: 'description', label: 'One-line summary', widget: 'text', required: false }),
@@ -140,20 +144,14 @@ function portfolioFields(category: PortfolioCategory): CmsField[] {
       options: ['course', 'research', 'work', 'personal'],
     }),
   ]
-  // Pictures and writing have no code repository or live demo. Games do, though they sit in
-  // the Art group, so this follows the category, not the group.
-  if (!NO_CODE.includes(category)) {
+  if (hasCode) {
     fields.push(linkListField('github', 'GitHub links'))
     fields.push(linkListField('demo', 'Demo links'))
   }
   fields.push(linkListField('website', 'Website links'))
-  if (!NO_CODE.includes(category)) {
-    fields.push(versionsField())
-    // With versions the page shows only the versions, and the build refuses a body next to them.
-    fields.push(bodyField('Body (leave empty when the project has versions)', false))
-  } else {
-    fields.push(bodyField())
-  }
+  if (hasCode) fields.push(versionsField())
+  // With versions the page shows only the versions, and the build refuses a body next to them.
+  fields.push(body ?? (hasCode ? bodyField('Body (leave empty when the project has versions)', false) : bodyField()))
   return fields
 }
 
@@ -286,9 +284,7 @@ export function buildCmsConfig({ repo, branch }: CmsOptions): Record<string, unk
           ...shared,
           path: '{{slug}}/index',
           slug: '{{fields._slug}}',
-          fields: portfolioFields(category).map(field =>
-            field.name === 'body' ? bodyField('Prologue (optional; empty opens chapter 1)', false) : field
-          ),
+          fields: portfolioFields(category, bodyField('Prologue (optional; opens in place on the Work page)', false)),
         },
         {
           name: `portfolio-${category}-chapters`,

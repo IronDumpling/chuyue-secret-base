@@ -10,6 +10,9 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // The folder stack's closed card in dark mode, one step lighter than the page
+        // (components/shared/folder-stack/FolderStack.tsx).
+        folder: { DEFAULT: '#18202d', hover: '#1d2636' },
         primary: {
           50: '#f0f9ff',
           100: '#e0f2fe',

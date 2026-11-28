@@ -6,7 +6,7 @@ import { useLayoutEffect, useState, type CSSProperties, type MouseEvent, type Re
 import { flushSync } from 'react-dom'
 import {
   canAnimateFolders,
-  folderArrived,
+  folderShown,
   folderTabTransitionName,
   folderTransitionName,
   waitForFolder,
@@ -14,9 +14,10 @@ import {
   type FolderSwap,
 } from './transition'
 import { FOLDER_STACK_ID, hasStack, stackLayout } from '@/lib/folder-stack'
+import { format } from '@/lib/i18n/format'
 import type { Dictionary } from '@/lib/i18n/dictionaries/en'
 
-export type FolderUnit = 'version' | 'chapter'
+type FolderUnit = 'version' | 'chapter'
 
 export interface FolderItem {
   key: string // stable within the stack: 'v2', '01', 'prologue'
@@ -42,9 +43,6 @@ interface FolderStackProps {
 // Every animated part of the stack shares the `fs` class, which app/globals.css styles.
 const morph = (name: string, kind = 'fs') => ({ viewTransitionName: name, viewTransitionClass: kind }) as CSSProperties
 
-const fill = (template: string, values: Record<string, string | number>) =>
-  template.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? ''))
-
 // The pile, as real folders lie: each one is a little in front of the one before it, and its
 // tab (the raised label at its top left) stands over the bottom of that one. Every folder but
 // the last leaves --fs-tab of room at its bottom for the next tab, so no text is covered.
@@ -55,7 +53,7 @@ const fill = (template: string, values: Record<string, string | number>) =>
 // marks only the open folder's tab. (Whole class names: Tailwind only generates what it finds
 // written out.)
 const CLOSED =
-  'group/folder relative block border border-slate-300/80 bg-slate-100 px-4 pt-2.5 text-sm text-slate-700 transition duration-200 ease-out hover:-translate-y-1 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:border-white/10 dark:bg-[#18202d] dark:text-slate-300 dark:hover:bg-[#1d2636] dark:hover:text-white motion-reduce:transform-none'
+  'group/folder relative block border border-slate-300/80 bg-slate-100 px-4 pt-2.5 text-sm text-slate-700 transition duration-200 ease-out hover:-translate-y-1 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:border-white/10 dark:bg-folder dark:text-slate-300 dark:hover:bg-folder-hover dark:hover:text-white motion-reduce:transform-none'
 // A folder with others in front of it shows only its top; the front folder of the pile shows
 // whole: taller than the folders above it, whose lower parts are hidden behind the next one,
 // with the shadow an open folder has below it.
@@ -67,8 +65,8 @@ const TAB =
   'absolute -top-[var(--fs-tab)] left-3 flex h-[var(--fs-tab)] max-w-[60%] items-center gap-2 rounded-t-lg border border-b-0 px-3 text-xs font-semibold tabular-nums'
 // A closed folder's tab is the same card as its folder, and follows it on hover.
 const CLOSED_TAB =
-  'border-slate-300/80 bg-slate-100 text-slate-500 transition-colors duration-200 group-hover/folder:bg-slate-50 group-hover/folder:text-primary-600 dark:border-white/10 dark:bg-[#18202d] dark:text-slate-400 dark:group-hover/folder:bg-[#1d2636] dark:group-hover/folder:text-primary-400'
-const CLOSED_JOIN = 'bg-slate-100 group-hover/folder:bg-slate-50 dark:bg-[#18202d] dark:group-hover/folder:bg-[#1d2636]'
+  'border-slate-300/80 bg-slate-100 text-slate-500 transition-colors duration-200 group-hover/folder:bg-slate-50 group-hover/folder:text-primary-600 dark:border-white/10 dark:bg-folder dark:text-slate-400 dark:group-hover/folder:bg-folder-hover dark:group-hover/folder:text-primary-400'
+const CLOSED_JOIN = 'bg-slate-100 group-hover/folder:bg-slate-50 dark:bg-folder dark:group-hover/folder:bg-folder-hover'
 // The open folder's tab is its close button: clicking it puts the folder back in the pile. A
 // line of the accent colour along its top says which folder is open.
 const OPEN_TAB =
@@ -89,13 +87,12 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
 
   // A chapter tab's transition waits for the next page's stack to show what it opened.
   useLayoutEffect(() => {
-    folderArrived()
+    folderShown(openKey)
     setFanned(false)
   }, [openKey])
 
   if (!hasStack(items.length)) return <>{children}</>
   const layout = stackLayout(items.length, current)
-  const local = isLocal ?? (() => Boolean(onSelect))
 
   const choose = (index: number | null, href: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
@@ -103,7 +100,7 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
       opening: index === null ? undefined : folderTransitionName(items[index].key),
       closing: openKey === null ? undefined : folderTransitionName(openKey),
     }
-    if (onSelect && local(index)) {
+    if (onSelect && (isLocal?.(index) ?? true)) {
       event.preventDefault()
       withFolderTransition(() => flushSync(() => onSelect(index)), swap)
     } else if (canAnimateFolders()) {
@@ -111,7 +108,7 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
       event.preventDefault()
       withFolderTransition(() => {
         router.push(href)
-        return waitForFolder()
+        return waitForFolder(index === null ? null : items[index].key)
       }, swap)
     }
   }
@@ -121,8 +118,9 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
   // In the pile, the folder at `index` lies in front of everything before it.
   const pileOrder = (index: number): CSSProperties => ({ zIndex: index + 1 })
 
-  const closedFolder = (index: number, last: boolean) => {
+  const closedFolder = (index: number) => {
     const item = items[index]
+    const last = index === items.length - 1
     const rel = current === null ? undefined : index === current - 1 ? 'prev' : index === current + 1 ? 'next' : undefined
     return (
       <li key={item.key} className="relative" style={pileOrder(index)}>
@@ -170,7 +168,7 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
   if (current === null) {
     return (
       <nav id={FOLDER_STACK_ID} aria-label={labels.list[unit]} className={shell}>
-        <ul>{layout.closed.map(i => closedFolder(i, i === items.length - 1))}</ul>
+        <ul>{items.map((_, i) => closedFolder(i))}</ul>
         {/* Kept in the page (for search engines and a quick first open), not shown. */}
         <div hidden data-read-aloud-skip="">
           {children}
@@ -186,9 +184,9 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
     <div id={FOLDER_STACK_ID} className={shell}>
       {layout.folded.length > 0 &&
         (fanned ? (
-          <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-1.5 dark:border-white/10 dark:bg-[#18202d]" style={morph('fs-fan')}>
+          <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-1.5 dark:border-white/10 dark:bg-folder" style={morph('fs-fan')}>
             <div className="flex items-center justify-between px-2 pb-1 text-xs text-gray-500 dark:text-gray-400">
-              <span>{fill(labels.earlier[unit], { n: layout.folded.length })}</span>
+              <span>{format(labels.earlier[unit], { n: layout.folded.length })}</span>
               <button
                 type="button"
                 onClick={() => fan(false)}
@@ -216,17 +214,17 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
                   key={j}
                   aria-hidden
                   style={{ marginLeft: inset, marginRight: inset }}
-                  className="-mb-1 h-3 rounded-t-lg border border-b-0 border-slate-300/80 bg-slate-100 shadow-[0_-2px_4px_-3px_rgba(15,23,42,0.25)] group-hover:bg-slate-50 dark:border-white/10 dark:bg-[#18202d] dark:shadow-[0_-2px_4px_-2px_rgba(0,0,0,0.6)] dark:group-hover:bg-[#1d2636]"
+                  className="-mb-1 h-3 rounded-t-lg border border-b-0 border-slate-300/80 bg-slate-100 shadow-[0_-2px_4px_-3px_rgba(15,23,42,0.25)] group-hover:bg-slate-50 dark:border-white/10 dark:bg-folder dark:shadow-[0_-2px_4px_-2px_rgba(0,0,0,0.6)] dark:group-hover:bg-folder-hover"
                 />
               )
             })}
             <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white px-2 text-xs text-gray-500 shadow-sm group-hover:text-primary-600 dark:bg-gray-900 dark:text-gray-400 dark:group-hover:text-primary-400">
-              {fill(labels.earlier[unit], { n: layout.folded.length })} ▾
+              {format(labels.earlier[unit], { n: layout.folded.length })} ▾
             </span>
           </button>
         ))}
 
-      {layout.above.length > 0 && <ul>{layout.above.map(i => closedFolder(i, false))}</ul>}
+      {layout.above.length > 0 && <ul>{layout.above.map(closedFolder)}</ul>}
 
       <section
         aria-label={`${open.label} · ${open.title}`}
@@ -250,7 +248,7 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
         </div>
       </section>
 
-      {layout.below.length > 0 && <ul>{layout.below.map(i => closedFolder(i, i === items.length - 1))}</ul>}
+      {layout.below.length > 0 && <ul>{layout.below.map(closedFolder)}</ul>}
     </div>
   )
 }

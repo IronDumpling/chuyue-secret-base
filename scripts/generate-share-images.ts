@@ -59,7 +59,7 @@ async function loadFace(face: CjkFace, text: string): Promise<FontData | null> {
 }
 
 async function main() {
-  const content = createContentIndex(path.join(ROOT, 'content'))
+  const content = createContentIndex(path.join(ROOT, 'content'), { cache: true })
   // Every language gets a card for every page, because every page exists in every
   // language (a missing translation is served as the other language).
   const perLang = LOCALES.map(lang => ({

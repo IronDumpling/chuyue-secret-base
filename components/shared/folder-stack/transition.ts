@@ -1,5 +1,7 @@
 'use client'
 
+import { prefersReducedMotion } from '@/lib/motion/usePresence'
+
 // Opening and closing folders is animated with the View Transitions API: every tab and the
 // open folder carry a view-transition-name from their item key, so the tab that is clicked
 // grows into the open folder, the folder that was open shrinks back into a tab, and the other
@@ -12,7 +14,7 @@ function starter(): StartViewTransition | null {
   if (typeof document === 'undefined') return null
   const start = (document as unknown as { startViewTransition?: StartViewTransition }).startViewTransition
   if (!start) return null
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+  if (prefersReducedMotion()) return null
   return start.bind(document)
 }
 
@@ -73,21 +75,23 @@ export function folderTabTransitionName(key: string): string {
   return `${folderTransitionName(key)}-tab`
 }
 
-// A chapter tab leads to another page. The transition waits for that page's stack to show the
-// new chapter; FolderStack calls this when it renders with a different open folder.
-let pendingArrival: (() => void) | null = null
+// A chapter tab leads to another page. The transition waits until that page's stack shows the
+// folder the tab opened (or none, when closing), or gives up after `timeoutMs`; FolderStack
+// reports each folder it shows.
+let pending: { key: string | null; done: () => void } | null = null
 
-export function waitForFolder(timeoutMs = 3000): Promise<void> {
+export function waitForFolder(key: string | null, timeoutMs = 3000): Promise<void> {
   return new Promise(resolve => {
+    const timer = setTimeout(() => done(), timeoutMs)
     const done = () => {
-      pendingArrival = null
+      clearTimeout(timer)
+      if (pending?.done === done) pending = null
       resolve()
     }
-    pendingArrival = done
-    setTimeout(() => pendingArrival === done && done(), timeoutMs)
+    pending = { key, done }
   })
 }
 
-export function folderArrived(): void {
-  pendingArrival?.()
+export function folderShown(key: string | null): void {
+  if (pending && pending.key === key) pending.done()
 }

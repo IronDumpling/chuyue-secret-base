@@ -161,9 +161,9 @@ describe('Works and Chapters', () => {
   it('falls back per chapter when a chapter is not translated', () => {
     work()
     const day = createContentIndex(dir).entry('portfolio', 'novel', 'day', 'en')!
-    expect(day.chapters.map(c => [c.slug, c.lang, c.isFallback, c.nativeLanguages])).toEqual([
-      ['01', 'en', false, ['en', 'zh']],
-      ['02', 'zh', true, ['zh']],
+    expect(day.chapters.map(c => [c.slug, c.lang, c.nativeLanguages])).toEqual([
+      ['01', 'en', ['en', 'zh']],
+      ['02', 'zh', ['zh']],
     ])
   })
 
@@ -188,6 +188,27 @@ describe('Works and Chapters', () => {
     fs.rmSync(path.join(dir, 'portfolio/novel/day/extra'), { recursive: true })
     write('portfolio/novel/day/02.zh.mdx', '---\nlabel: "二"\n---\n')
     expect(() => createContentIndex(dir).entries('portfolio', 'zh')).toThrow('portfolio/novel/day/02.zh.mdx: a chapter needs a title')
+  })
+})
+
+describe('Work folder rules', () => {
+  it('skips a leftover folder with no markdown in it', () => {
+    write('portfolio/novel/empty/notes.txt', 'nothing')
+    expect(createContentIndex(dir).entries('portfolio', 'zh')).toEqual([])
+  })
+
+  it('refuses a chapter whose saved work or order disagrees with its path', () => {
+    write('portfolio/novel/day/index.zh.mdx', '---\ntitle: "作品"\n---\n')
+    write('portfolio/novel/day/01.zh.mdx', '---\nwork: "day"\norder: "01"\ntitle: "1"\n---\n')
+    expect(() => createContentIndex(dir).entries('portfolio', 'zh')).not.toThrow()
+    write('portfolio/novel/day/02.zh.mdx', '---\nwork: "other"\norder: "02"\ntitle: "2"\n---\n')
+    expect(() => createContentIndex(dir).entries('portfolio', 'zh')).toThrow('portfolio/novel/day/02.zh.mdx: its work/order')
+  })
+
+  it('refuses a Work that also has versions', () => {
+    write('portfolio/novel/day/index.zh.mdx', '---\ntitle: "作品"\nversions:\n  - name: "V"\n---\n')
+    write('portfolio/novel/day/01.zh.mdx', '---\ntitle: "1"\n---\n')
+    expect(() => createContentIndex(dir).entries('portfolio', 'zh')).toThrow('a Work has chapters, it cannot also have `versions`')
   })
 })
 

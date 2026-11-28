@@ -5,12 +5,11 @@
 // before the open folder and drawing the rest as a few paper edges.
 
 // Up to this many earlier folders are shown as tabs; more than this and they fold.
-export const FOLD_ABOVE_AFTER = 5
+const FOLD_ABOVE_AFTER = 5
 // At most this many paper edges are drawn for a folded stack, however many it holds.
-export const MAX_EDGES = 6
+const MAX_EDGES = 6
 
 export interface StackLayout {
-  closed: number[] // every folder, when none is open; [] otherwise
   folded: number[] // earlier folders drawn as edges, oldest first
   edges: number // how many edges to draw for them
   above: number[] // earlier folders shown as tabs, in order
@@ -21,14 +20,13 @@ export interface StackLayout {
 // stack at all: callers check `hasStack` first.
 export function stackLayout(total: number, current: number | null): StackLayout {
   if (total < 1 || (current !== null && (current < 0 || current >= total))) throw new RangeError(`folder ${current} of ${total}`)
-  if (current === null) {
-    return { closed: Array.from({ length: total }, (_, i) => i), folded: [], edges: 0, above: [], below: [] }
-  }
+  // All closed, the stack is a contents list: every folder is a tab, nothing folds.
+  if (current === null) return { folded: [], edges: 0, above: [], below: [] }
   const earlier = Array.from({ length: current }, (_, i) => i)
   const below = Array.from({ length: total - current - 1 }, (_, i) => current + 1 + i)
-  if (earlier.length <= FOLD_ABOVE_AFTER) return { closed: [], folded: [], edges: 0, above: earlier, below }
+  if (earlier.length <= FOLD_ABOVE_AFTER) return { folded: [], edges: 0, above: earlier, below }
   const folded = earlier.slice(0, -1)
-  return { closed: [], folded, edges: Math.min(folded.length, MAX_EDGES), above: earlier.slice(-1), below }
+  return { folded, edges: Math.min(folded.length, MAX_EDGES), above: earlier.slice(-1), below }
 }
 
 // Where a stack starts, for links that should land on the text rather than the page top.

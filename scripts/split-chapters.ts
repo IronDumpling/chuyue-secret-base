@@ -11,8 +11,8 @@
 import fs from 'fs'
 import path from 'path'
 import matter from 'gray-matter'
-import { stringify } from 'yaml'
 import { parseContentFilename } from '../lib/content-lang'
+import { normalizeFrontMatter } from '../lib/frontmatter'
 
 interface Options {
   level: number
@@ -55,9 +55,11 @@ export function splitBody(body: string, { level, match, labelIsTitle }: Options)
   }
 
   // A parent heading right before the first chapter ("# 剧情") has no text of its own.
-  while (prologue.length > 0 && (prologue[prologue.length - 1].trim() === '' || headingLevel(prologue[prologue.length - 1], false) > 0 && headingLevel(prologue[prologue.length - 1], false) < level)) {
-    prologue.pop()
+  const isEmptyOrParent = (line: string) => {
+    const depth = headingLevel(line, false)
+    return line.trim() === '' || (depth > 0 && depth < level)
   }
+  while (prologue.length > 0 && isEmptyOrParent(prologue[prologue.length - 1])) prologue.pop()
 
   const width = Math.max(2, String(chapters.length).length)
   return {
@@ -72,14 +74,15 @@ export function splitBody(body: string, { level, match, labelIsTitle }: Options)
   }
 }
 
+// gray-matter reads unquoted dates as Dates; write them back as the YYYY-MM-DD they were.
 function frontmatter(data: Record<string, unknown>, body: string): string {
-  return `---\n${stringify(data).trimEnd()}\n---\n${body ? `\n${body}\n` : ''}`
+  return matter.stringify(body ? `\n${body}\n` : '', normalizeFrontMatter(data))
 }
 
 function main() {
   const args = process.argv.slice(2)
   const file = args.find((a, i) => !a.startsWith('--') && !['--level', '--match'].includes(args[i - 1]))
-  if (!file) throw new Error('usage: split-chapters <file.<lang>.mdx> [--level N] [--label-is-title]')
+  if (!file) throw new Error('usage: split-chapters <file.<lang>.mdx> [--level N] [--match RE] [--label-is-title]')
   const levelAt = args.indexOf('--level')
   const matchAt = args.indexOf('--match')
   const options: Options = {

@@ -16,6 +16,14 @@ export function parseContentFilename(name: string): { slug: string; lang: Locale
   return { slug: stem, lang: null }
 }
 
+// A Work (a Project stored as a folder, docs/adr/0002) keeps its own text in `index.<lang>.mdx`;
+// every other file in the folder is a Chapter. The loader and the build checks share this rule.
+export const WORK_INDEX = 'index'
+
+export function isWorkIndex(name: string): boolean {
+  return parseContentFilename(name)?.slug === WORK_INDEX
+}
+
 export interface LangFile<T> {
   slug: string
   lang: Locale | null

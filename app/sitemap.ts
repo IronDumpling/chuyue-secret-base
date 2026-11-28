@@ -3,7 +3,7 @@ import { getEntries } from '@/lib/content'
 import { absoluteUrl } from '@/lib/site'
 import { DEFAULT_LOCALE, LOCALES, type Locale } from '@/lib/i18n/config'
 import { localePath } from '@/lib/i18n/paths'
-import { pagePath } from '@/lib/share-paths'
+import { pagePath, type ShareTarget } from '@/lib/share-paths'
 
 type Entry = MetadataRoute.Sitemap[number]
 
@@ -42,29 +42,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   for (const { section, priority, freq } of sections) {
     for (const entry of getEntries(section, DEFAULT_LOCALE)) {
-      // A Work's chapters are pages of their own, next to the Work's page (its contents).
-      for (const chapter of entry.chapters) {
-        const urlFor = (lang: Locale) => absoluteUrl(pagePath({ ...entry.target, chapter: chapter.slug }, lang))
-        for (const lang of chapter.nativeLanguages) {
+      const page = (target: ShareTarget, native: Locale[]) => {
+        const urlFor = (lang: Locale) => absoluteUrl(pagePath(target, lang))
+        for (const lang of native) {
           entries.push({
             url: urlFor(lang),
             lastModified: new Date(entry.frontMatter.date),
             changeFrequency: freq,
             priority,
-            alternates: { languages: languageLinks(urlFor, chapter.nativeLanguages) },
+            alternates: { languages: languageLinks(urlFor, native) },
           })
         }
       }
-      const urlFor = (lang: Locale) => absoluteUrl(pagePath(entry.target, lang))
-      for (const lang of entry.nativeLanguages) {
-        entries.push({
-          url: urlFor(lang),
-          lastModified: new Date(entry.frontMatter.date),
-          changeFrequency: freq,
-          priority,
-          alternates: { languages: languageLinks(urlFor, entry.nativeLanguages) },
-        })
-      }
+      page(entry.target, entry.nativeLanguages)
+      // A Work's chapters are pages of their own, next to the Work's page (its contents).
+      for (const chapter of entry.chapters) page({ ...entry.target, chapter: chapter.slug }, chapter.nativeLanguages)
     }
   }
 
