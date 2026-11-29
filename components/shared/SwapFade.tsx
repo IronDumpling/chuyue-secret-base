@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { prefersReducedMotion } from '@/lib/motion/usePresence'
+import { prefersReducedMotion } from '@/lib/motion/reduced-motion'
 
 // How long the outgoing content takes to fade (the `fade-out` animation is 200ms).
 const LEAVE_MS = 180

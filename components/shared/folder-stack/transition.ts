@@ -1,6 +1,6 @@
 'use client'
 
-import { prefersReducedMotion } from '@/lib/motion/usePresence'
+import { prefersReducedMotion } from '@/lib/motion/reduced-motion'
 
 // Opening and closing folders is animated with the View Transitions API: every tab and the
 // open folder carry a view-transition-name from their item key, so the tab that is clicked

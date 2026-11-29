@@ -14,7 +14,7 @@ import IconSwap from '@/components/shared/IconSwap'
 import { Sheet } from '@/components/motion/Sheet'
 import { AnimatePresence, m } from 'motion/react'
 import { staggerDelayS } from '@/lib/motion/springs'
-import { readDuration } from '@/lib/motion/usePresence'
+import { readDuration } from '@/lib/motion/reduced-motion'
 import { useBreakpoint } from '@/lib/useBreakpoint'
 
 interface TocFloatingProps {

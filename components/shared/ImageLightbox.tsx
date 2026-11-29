@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence, m } from 'motion/react'
 import SafeImage from '@/components/shared/SafeImage'
 import { useT } from '@/components/shared/LocaleProvider'
-import { usePresence } from '@/lib/motion/usePresence'
+import { SPRINGS } from '@/lib/motion/springs'
 import { lockScroll } from '@/lib/scroll-lock'
 import { withBasePath } from '@/lib/utils'
 import { posterSaveMode } from '@/lib/poster-save'
@@ -33,9 +34,6 @@ export default function ImageLightbox({
 }: ImageLightboxProps) {
   const t = useT()
   const [currentIndex, setCurrentIndex] = useState(initialIndex)
-  // Fades in and out (--dur-base) instead of popping; the picture settles in with a slight scale.
-  const { mounted, state } = usePresence(isOpen, 250)
-  const shown = state === 'entered'
   const canSave = Boolean(downloadHref && downloadFilename)
   const saveLinkRef = useRef<HTMLAnchorElement>(null)
   // On iOS the poster is shared (the share sheet's "Save Image" puts it in Photos); elsewhere the
@@ -115,16 +113,22 @@ export default function ImageLightbox({
     }
   }, [isOpen, currentIndex, images])
 
-  if (!mounted || typeof document === 'undefined') return null
+  if (typeof document === 'undefined') return null
 
   // Rendered into <body>, not where the component sits: an ancestor with backdrop-filter,
   // transform or overflow (the About card has them) would otherwise turn "fixed, full
   // screen" into "inside that ancestor".
+  //
+  // The overlay fades in and out instead of popping, and the picture settles in with a slight
+  // scale. A leaving overlay takes no clicks, so a second tap goes to the page underneath.
   return createPortal(
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/90 motion-safe:transition-opacity motion-safe:duration-base motion-safe:ease-ios ${
-        shown ? 'opacity-100' : 'pointer-events-none opacity-0'
-      }`}
+    <AnimatePresence>
+      {isOpen && (
+    <m.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, pointerEvents: 'none' }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
       onClick={onClose}
     >
       {/* Close button */}
@@ -186,15 +190,17 @@ export default function ImageLightbox({
       )}
 
       {/* Image container */}
-      <div
-        className={`relative w-full h-full flex items-center justify-center p-4 md:p-12 motion-safe:transition-transform motion-safe:duration-slow motion-safe:ease-spring ${
-          shown ? 'scale-100' : 'scale-95'
-        }`}
+      <m.div
+        initial={{ scale: 0.95 }}
+        animate={{ scale: 1 }}
+        exit={{ scale: 0.95 }}
+        transition={SPRINGS.smooth}
+        className="relative w-full h-full flex items-center justify-center p-4 md:p-12"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="relative max-w-7xl max-h-full w-full h-full flex items-center justify-center">
           {/* Keyed by picture, so stepping to another one fades it in rather than swapping it. */}
-          <div key={currentIndex} className="relative w-full h-full motion-safe:animate-fade-in">
+          <m.div key={currentIndex} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="relative w-full h-full">
             <SafeImage
               src={images[currentIndex]}
               alt={`${alt} ${currentIndex + 1}`}
@@ -203,9 +209,9 @@ export default function ImageLightbox({
               className="object-contain"
               priority
             />
-          </div>
+          </m.div>
         </div>
-      </div>
+      </m.div>
 
       {/* Next button */}
       {images.length > 1 && (
@@ -255,7 +261,9 @@ export default function ImageLightbox({
           ))}
         </div>
       )}
-    </div>,
+    </m.div>
+      )}
+    </AnimatePresence>,
     document.body
   )
 }
