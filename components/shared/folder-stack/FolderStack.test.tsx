@@ -4,7 +4,12 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { renderWithMotion } from '@/test/motion'
 import { expectFolderArrival, folderArrivalPending, takeFolderArrival } from '@/lib/motion/arrival'
 import { en } from '@/lib/i18n/dictionaries/en'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { MotionGlobalConfig } from 'motion'
+import { MotionProvider } from '@/components/motion/MotionProvider'
 import FolderStack, { type FolderItem } from './FolderStack'
+import WorkStack from './Work'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
@@ -47,6 +52,9 @@ beforeEach(() => {
   followed = null
   window.scrollBy = scrollBy
   window.scrollTo = scrollTo
+  // jsdom has no matchMedia; the stack asks it whether the reader wants less motion.
+  const noop = () => {}
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop }))
   window.addEventListener('click', recordClick)
 })
 
@@ -114,7 +122,6 @@ describe('FolderStack', () => {
   // a line of text inside the shrinking folder. The page keeps its height while the folders move
   // and anchoring is off meanwhile.
   it('closing keeps the page height and holds scroll anchoring while the folders move', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false }))
     const stackHeight = () => (document.querySelector('#folder-stack section') ? 9000 : 300)
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
       if (this.id === 'folder-stack') return stackHeight()
@@ -162,6 +169,84 @@ describe('FolderStack', () => {
     expect(scrollBy).toHaveBeenCalledWith({ top: 180, behavior: 'instant' })
     expect(folderArrivalPending()).toBe(false)
     expect(screen.getByText('Chapter text')).toBeTruthy()
+  })
+
+  // A chapter's tab to the prologue lands on the Work page at #prologue. The page is built all
+  // closed and the hash opens the prologue; that must happen before the first paint, so no
+  // closed stack flashes at an uncorrected scroll and the arrival (scroll and fade) is not lost.
+  it('arriving at #prologue opens it before the first paint, scrolled and fading in', () => {
+    const work: FolderItem[] = [{ key: 'prologue', label: 'Prologue', title: 'Before', href: '/w/#prologue' }, ...chapters]
+    window.history.replaceState(null, '', '/w/#prologue')
+    expectFolderArrival('prologue', 120)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: this.tagName === 'SECTION' ? 300 : 0 } as DOMRect
+    })
+    // Rendered outside act, as the browser would: only what runs before flushSync returns
+    // (render, commit, layout effects) is on screen at the first paint.
+    const actEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
+    MotionGlobalConfig.skipAnimations = false
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    try {
+      flushSync(() =>
+        root.render(
+          <MotionProvider>
+            <WorkStack items={work} closeHref="/w/" labels={labels}>
+              <p>Prologue text</p>
+            </WorkStack>
+          </MotionProvider>
+        )
+      )
+      const open = host.querySelector('section')
+      expect(open?.getAttribute('aria-label')).toBe('Prologue · Before')
+      expect(scrollBy).toHaveBeenCalledWith({ top: 180, behavior: 'instant' })
+      expect(folderArrivalPending()).toBe(false)
+      const body = open!.querySelector<HTMLElement>(':scope > div > div')
+      expect(body?.style.opacity).toBe('0')
+    } finally {
+      root.unmount()
+      host.remove()
+      MotionGlobalConfig.skipAnimations = true
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = actEnv
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  // Closing onto a Work page too short to scroll the stack back into place would clamp the
+  // scroll in one frame; the page lends itself the room it lacks and gives it up on the spring.
+  it('a close arriving on a short page holds the room it lacks, then eases it away', async () => {
+    expectFolderArrival(null, 120)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: this.id === 'folder-stack' ? 900 : 0 } as DOMRect
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.querySelector('#folder-stack') ? 600 : 0
+    })
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(1000)
+
+    const { container } = renderWithMotion(chapterPage(null))
+
+    // The window is 768px tall, so it can scroll 232px and lacks 548px of the 780px it needs.
+    expect((container as HTMLElement).style.minHeight).toBe('1148px')
+    expect(scrollBy).toHaveBeenCalledWith({ top: 780, behavior: 'instant' })
+    await waitFor(() => expect((container as HTMLElement).style.minHeight).toBe(''))
+  })
+
+  // After an arrival the open folder sits at the scroll margin, so the stack's top is just above
+  // the window. Closing must not scroll to it: every folder would jump by that much first.
+  it('closing a folder still in view does not scroll, even with the stack top above the window', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.id === 'folder-stack') return { top: -4, bottom: 900 } as DOMRect
+      return { top: 96, bottom: 159 } as DOMRect
+    })
+
+    renderWithMotion(chapterPage(1))
+    fireEvent.click(screen.getByRole('link', { name: `${labels.close} · 02` }))
+
+    expect(scrollBy).not.toHaveBeenCalled()
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(takeFolderArrival(null)).toEqual({ viewportTop: -4 })
   })
 
   it('a version tab switches locally through onSelect', () => {

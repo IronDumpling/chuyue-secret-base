@@ -107,22 +107,25 @@ function holdScrollAnchoring() {
 // Closing a long text shortens the page at once, and a window scrolled past the new end would
 // jump up by the difference in one frame. So the stack's container keeps the height it had just
 // before the choice and gives it up on the folders' own spring: the window eases up with them.
+// A page that arrives too short to scroll its folder back into place (closing a chapter onto a
+// short Work page) is held the same way, with the room it lacks, from `height`.
 let held: { holder: HTMLElement; height: number; stackHeight: number } | null = null
 let releases = 0
-function holdPageHeight() {
+function holdPageHeight(height?: number) {
   const stack = document.getElementById(FOLDER_STACK_ID)
   const holder = stack?.parentElement
   if (!stack || !holder) return
-  held = { holder, height: holder.offsetHeight, stackHeight: stack.offsetHeight }
+  held = { holder, height: height ?? holder.offsetHeight, stackHeight: stack.offsetHeight }
   holder.style.minHeight = `${held.height}px`
   // A choice that changed nothing shown never reaches the release below; let go anyway.
   setTimeout(releasePageHeight, MOVE_MS)
 }
-function releasePageHeight() {
+// Eases the held height down to `to`, by default the height the container has with the new stack.
+function releasePageHeight(to?: number) {
   if (!held) return
   const { holder, height, stackHeight } = held
   held = null
-  const to = height - stackHeight + (document.getElementById(FOLDER_STACK_ID)?.offsetHeight ?? stackHeight)
+  to ??= height - stackHeight + (document.getElementById(FOLDER_STACK_ID)?.offsetHeight ?? stackHeight)
   const release = ++releases
   const done = () => {
     if (release === releases) holder.style.minHeight = ''
@@ -137,6 +140,9 @@ function releasePageHeight() {
 export default function FolderStack({ items, current, unit, labels, onSelect, isLocal, closeHref, children }: FolderStackProps) {
   const [fanned, setFanned] = useState(false)
   const router = useRouter()
+  // Mid-resize no layout animation should trail the window. `layout={!resizing}` says so for the
+  // plain layout elements; for the ones with a layoutId it is Motion's own resize block
+  // (updateBlockedByResize) that actually stops them animating.
   const resizing = useResizing()
   // A chapter chosen here whose page has not arrived yet (index null: closing back to the Work).
   // The stack shows it at once, with grey lines for its text, so the tap answers before the load.
@@ -154,19 +160,32 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
   const anchor = (open: boolean) => (open ? openRef.current : document.getElementById(FOLDER_STACK_ID))
 
   // Whenever another folder is shown here (a version, a chapter on its way, or closing), the
-  // folders move. A folder that now starts above the window (a tab tapped below a long text) or
-  // below it is first brought to the top, as a link to the stack would.
+  // folders move. Only when the folder the reader tapped has left the window (a tab tapped below
+  // a long text, whose folder now starts far above) is the window first brought to the stack, as
+  // a link to it would. A folder still in view, even under the header, is left where it is:
+  // scrolling it would shift every folder by that much before they start to move.
   const shownBefore = useRef(shownKey)
   useLayoutEffect(() => {
-    if (shownBefore.current === shownKey) return
+    const before = shownBefore.current
+    if (before === shownKey) return
     shownBefore.current = shownKey
     setFanned(false)
     holdScrollAnchoring()
     const stack = document.getElementById(FOLDER_STACK_ID)
-    releasePageHeight()
-    const margin = stack ? parseFloat(getComputedStyle(stack).scrollMarginTop) || 0 : 0
+    // A chapter on its way keeps the old height until its page arrives and settles the scroll.
+    if (!pending) releasePageHeight()
+    if (!stack) return
+    // Opened, the tapped folder's top is what the reader looks for; closed, its whole tab.
+    const tapped =
+      shownKey !== null
+        ? openRef.current?.getBoundingClientRect()
+        : [...stack.querySelectorAll<HTMLElement>('[data-folder-key]')].find(el => el.dataset.folderKey === before)?.getBoundingClientRect()
+    if (!tapped) return
+    const gone = (shownKey !== null ? tapped.top < 0 : tapped.bottom < 0) || tapped.top > window.innerHeight
+    if (!gone) return
+    const margin = parseFloat(getComputedStyle(stack).scrollMarginTop) || 0
     const top = anchor(shownKey !== null)?.getBoundingClientRect().top ?? margin
-    if (top < margin || top > window.innerHeight) window.scrollBy({ top: top - margin, behavior: 'instant' })
+    window.scrollBy({ top: top - margin, behavior: 'instant' })
   }, [shownKey])
 
   // The page (or the hash) has settled what is open, so a choice still waiting is over.
@@ -183,13 +202,22 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
   // Arriving from that tap, the new page scrolls before it is painted, so the folder stays where
   // the reader saw it whatever the page above the stack now holds.
   useLayoutEffect(() => {
-    // Only the text this page arrived with fades in; a folder opened later here does not.
-    setArriving(false)
     const arrival = takeFolderArrival(openKey)
+    // Only the text this page arrived with fades in; a folder opened later here does not. An
+    // arrival not taken yet (a #prologue the hash opens on the next render) keeps the fade.
+    if (!folderArrivalPending()) setArriving(false)
     const top = anchor(openKey !== null)?.getBoundingClientRect().top
     if (!arrival || top === undefined) return
     holdScrollAnchoring()
-    window.scrollBy({ top: top - arrival.viewportTop, behavior: 'instant' })
+    const by = top - arrival.viewportTop
+    const lacking = window.scrollY + by - (document.documentElement.scrollHeight - window.innerHeight)
+    const holder = document.getElementById(FOLDER_STACK_ID)?.parentElement
+    if (lacking > 0 && holder) {
+      const natural = holder.offsetHeight
+      holdPageHeight(natural + lacking)
+      releasePageHeight(natural)
+    }
+    window.scrollBy({ top: by, behavior: 'instant' })
   }, [openKey])
 
   if (!hasStack(items.length)) return <>{children}</>
@@ -221,6 +249,7 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
         <MotionLink
           href={item.href}
           onClick={choose(index, item.href)}
+          data-folder-key={item.key}
           layoutId={folderLayoutId(item.key)}
           layout={!resizing}
           style={last ? ROUND : ROUND_TOP}
