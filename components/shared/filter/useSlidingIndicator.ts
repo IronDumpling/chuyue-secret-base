@@ -2,7 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
-export type IndicatorTarget = { x: number; width: number } | { y: number; height: number } | null
+// `opacity: 1` rides with every position: the indicator's resting state is `{ opacity: 0 }` while
+// nothing is measured, and a target without the key would leave it invisible.
+export type IndicatorTarget =
+  | { opacity: 1; x: number; width: number }
+  | { opacity: 1; y: number; height: number }
+  | null
 
 // A single element that slides to whichever menu item is active, instead of every item
 // switching its own background. The container must be `position: relative` and each item
@@ -41,8 +46,8 @@ export function useSlidingIndicator<T extends HTMLElement>(
       if (!item) return set(null)
       set(
         axis === 'x'
-          ? { x: item.offsetLeft, width: item.offsetWidth }
-          : { y: item.offsetTop, height: item.offsetHeight }
+          ? { opacity: 1, x: item.offsetLeft, width: item.offsetWidth }
+          : { opacity: 1, y: item.offsetTop, height: item.offsetHeight }
       )
     }
     measure()
