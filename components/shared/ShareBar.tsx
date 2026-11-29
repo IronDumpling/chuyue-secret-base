@@ -1,16 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useT } from '@/components/shared/LocaleProvider'
 import { withBasePath } from '@/lib/utils'
 import { SHARE_TARGETS } from '@/lib/share-targets'
 import ImageLightbox from '@/components/shared/ImageLightbox'
 import { tileIconClass, tileLabelClass } from '@/components/shared/tileStyles'
 import IconSwap from '@/components/shared/IconSwap'
-import { usePresence, readDuration } from '@/lib/motion/usePresence'
-import { lockScroll } from '@/lib/scroll-lock'
+import AnchoredLayer from '@/components/shared/AnchoredLayer'
 import { useBreakpoint } from '@/lib/useBreakpoint'
+
+const POPOVER_WIDTH = 288
 
 interface ShareBarProps {
   title: string
@@ -65,8 +65,7 @@ function CheckIcon({ className = 'w-6 h-6' }: { className?: string }) {
 }
 
 // One glyph per platform, kept simple/monochrome so the tile's background carries the
-// styling rather than each brand's own color — see the plan's "site identity, not brand
-// colors" decision.
+// styling rather than each brand's own color: the site's look, not the brands'.
 const PLATFORM_ICONS: Record<string, (props: { className?: string }) => React.JSX.Element> = {
   weibo: ({ className = 'w-6 h-6' }) => (
     <img
@@ -108,16 +107,18 @@ const PLATFORM_NAMES: Record<string, string> = {
 function Tile({
   onClick,
   accent,
+  autoFocus,
   label,
   children,
 }: {
   onClick: () => void
   accent?: boolean
+  autoFocus?: boolean
   label: string
   children: React.ReactNode
 }) {
   return (
-    <button type="button" onClick={onClick} className="flex flex-col items-center gap-1.5">
+    <button type="button" onClick={onClick} autoFocus={autoFocus} className="flex flex-col items-center gap-1.5">
       <span className={tileIconClass(accent)}>{children}</span>
       <span className={tileLabelClass}>{label}</span>
     </button>
@@ -126,22 +127,16 @@ function Tile({
 
 // Unified share entry point: Copy Link, Save Poster (preview-then-download), native Web
 // Share (feature-detected, with a best-effort poster file attachment) and one-click links to
-// platforms that have a web share intent. Renders as a bottom sheet on narrow screens and an
-// anchored popover on wide ones (matchMedia('(min-width: 768px)'), matching Tailwind's `md`).
+// platforms that have a web share intent, in an AnchoredLayer (a popover from `md`, a bottom
+// sheet below it). The first option takes focus when it opens.
 export default function ShareBar({ title, description, url, posterPath, filename }: ShareBarProps) {
   const t = useT()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
   const [copied, setCopied] = useState(false)
   const [canShare, setCanShare] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
-  // Bottom sheet on narrow screens, anchored popover from `md`; follows the viewport while open.
   const desktop = useBreakpoint('md')
-  const mode = desktop ? 'desktop' : 'mobile'
-  // The sheet and popover leave over --dur-slow / --dur-fast (the classes below); wait the same.
-  const { mounted, state } = usePresence(open, readDuration(desktop ? 'fast' : 'slow', desktop ? 150 : 350))
-  const visible = state === 'entered'
 
   // navigator.share only exists on some browsers; decide after mount so the server-rendered
   // and first client-rendered HTML stay identical.
@@ -149,42 +144,7 @@ export default function ShareBar({ title, description, url, posterPath, filename
     setCanShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function')
   }, [])
 
-  const updateDesktopPosition = () => {
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const panelWidth = 288 // w-72
-    const left = Math.min(rect.left, window.innerWidth - panelWidth - 16)
-    setPosition({ top: rect.bottom + 8, left: Math.max(left, 16) })
-  }
-
-  const openMenu = () => {
-    if (desktop) updateDesktopPosition()
-    setOpen(true)
-  }
-
   const closeMenu = () => setOpen(false)
-
-  // Keep the popover anchored if the viewport resizes (or crosses the breakpoint) while it is open.
-  useEffect(() => {
-    if (!open || !desktop) return
-    updateDesktopPosition()
-    window.addEventListener('resize', updateDesktopPosition)
-    return () => window.removeEventListener('resize', updateDesktopPosition)
-  }, [open, desktop])
-
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeMenu()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open])
-
-  // Lock page scroll only for the mobile bottom sheet; the desktop popover doesn't cover the page.
-  useEffect(() => {
-    if (open && !desktop) return lockScroll()
-  }, [open, desktop])
 
   const copyLink = async () => {
     try {
@@ -231,65 +191,16 @@ export default function ShareBar({ title, description, url, posterPath, filename
     window.open(buildUrl({ title, url }), '_blank', 'noopener,noreferrer')
   }
 
-  const panel = mounted && typeof document !== 'undefined' && (
-    mode === 'mobile' ? (
-      createPortal(
-        <div
-          className={`fixed inset-0 z-50 bg-black/50 transition-opacity duration-slow ease-ios ${
-            visible ? 'opacity-100' : 'opacity-0'
-          }`}
-          onClick={closeMenu}
-        >
-          <div
-            className={`absolute bottom-0 inset-x-0 rounded-t-2xl bg-white dark:bg-gray-900 p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] transition-transform duration-slow ease-ios ${
-              visible ? 'translate-y-0' : 'translate-y-full'
-            }`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto mb-5" />
-            <div className="grid grid-cols-4 gap-4">
-              <ShareOptions
-                t={t}
-                canShare={canShare}
-                copied={copied}
-                onCopyLink={copyLink}
-                onSavePoster={openPosterPreview}
-                onSystemShare={systemShare}
-                onPlatform={shareToPlatform}
-              />
-            </div>
-          </div>
-        </div>,
-        document.body
-      )
-    ) : (
-      createPortal(
-        <>
-          {/* Transparent click-catcher: closes the popover on outside click without a
-              visible backdrop over the page. */}
-          <div className="fixed inset-0 z-40" onClick={closeMenu} />
-          <div
-            className={`fixed z-50 w-72 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl p-4 transition-[opacity,transform] duration-fast ease-ios ${
-              visible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
-            }`}
-            style={{ top: position?.top ?? 0, left: position?.left ?? 0 }}
-          >
-            <div className="grid grid-cols-3 gap-3">
-              <ShareOptions
-                t={t}
-                canShare={canShare}
-                copied={copied}
-                onCopyLink={copyLink}
-                onSavePoster={openPosterPreview}
-                onSystemShare={systemShare}
-                onPlatform={shareToPlatform}
-              />
-            </div>
-          </div>
-        </>,
-        document.body
-      )
-    )
+  const options = (
+    <ShareOptions
+      t={t}
+      canShare={canShare}
+      copied={copied}
+      onCopyLink={copyLink}
+      onSavePoster={openPosterPreview}
+      onSystemShare={systemShare}
+      onPlatform={shareToPlatform}
+    />
   )
 
   // No wrapping block/margin here — this renders as one tile inside the caller's link+share
@@ -299,8 +210,8 @@ export default function ShareBar({ title, description, url, posterPath, filename
       <button
         type="button"
         ref={triggerRef}
-        onClick={openMenu}
-        aria-haspopup="true"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
         aria-expanded={open}
         className="flex flex-col items-center gap-1.5"
       >
@@ -309,7 +220,17 @@ export default function ShareBar({ title, description, url, posterPath, filename
         </span>
         <span className={tileLabelClass}>{t.share.shareButton}</span>
       </button>
-      {panel}
+      <AnchoredLayer
+        open={open}
+        onClose={closeMenu}
+        anchorRef={triggerRef}
+        width={POPOVER_WIDTH}
+        closeLabel={t.share.close}
+        label={t.share.shareButton}
+      >
+        {/* Below the sheet's close button on narrow screens. */}
+        <div className={desktop ? 'grid grid-cols-3 gap-3' : 'mt-6 grid grid-cols-4 gap-4'}>{options}</div>
+      </AnchoredLayer>
       <ImageLightbox
         images={[posterPath]}
         isOpen={previewOpen}
@@ -341,7 +262,7 @@ function ShareOptions({
 }) {
   return (
     <>
-      <Tile onClick={onSavePoster} accent label={t.share.savePoster}>
+      <Tile onClick={onSavePoster} accent autoFocus label={t.share.savePoster}>
         <DownloadIcon />
       </Tile>
       <Tile onClick={onCopyLink} accent label={copied ? t.share.copied : t.share.copyLink}>
