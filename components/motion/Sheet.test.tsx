@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
+import { MotionGlobalConfig } from 'motion'
+import { MotionConfig } from 'motion/react'
 import { renderWithMotion } from '@/test/motion'
 import { Sheet } from './Sheet'
 
@@ -13,6 +15,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  MotionGlobalConfig.skipAnimations = true
   vi.restoreAllMocks()
   vi.useRealTimers()
   document.body.style.overflow = ''
@@ -25,6 +28,21 @@ function drag(target: Element, from: number, to: number, moveMs = 500, upMs = 50
   fireEvent.touchMove(target, { touches: [{ clientY: to }] })
   now += upMs
   fireEvent.touchEnd(target, { touches: [] })
+}
+
+// The element that slides in and out: the panel's wrapper, outside the drag layer.
+const slider = () => screen.getByRole('dialog').parentElement!.parentElement!
+
+// The tests that watch an animation while it runs have Motion play it for real, on the real
+// clock (the drag tests freeze performance.now, which Motion's frames also read).
+function playAnimations() {
+  vi.restoreAllMocks()
+  MotionGlobalConfig.skipAnimations = false
+}
+
+// Every animation inside takes `seconds`.
+function Animated({ seconds, children }: { seconds: number; children: React.ReactNode }) {
+  return <MotionConfig transition={{ duration: seconds }}>{children}</MotionConfig>
 }
 
 function Harness({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -87,16 +105,54 @@ describe('Sheet', () => {
   })
 
   it('reopening during the exit keeps it mounted', async () => {
-    const { rerender } = renderWithMotion(<Harness open onClose={() => {}} />)
+    playAnimations()
+    const ui = (open: boolean) => (
+      <Animated seconds={0.3}>
+        <Harness open={open} onClose={() => {}} />
+      </Animated>
+    )
+    const { rerender } = renderWithMotion(ui(true))
+    // Let the entrance finish, so the exit starts from rest.
+    await waitFor(() => expect(slider().style.transform).toBe('none'), { timeout: 1000 })
     const panel = screen.getByRole('dialog')
+
+    await act(async () => rerender(ui(false)))
     await act(async () => {
-      rerender(<Harness open={false} onClose={() => {}} />)
-      rerender(<Harness open onClose={() => {}} />)
+      await new Promise(resolve => setTimeout(resolve, 60))
     })
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50))
-    })
+    // Partway out: still in the page, on its way down.
+    expect(screen.getByRole('dialog')).toBe(panel)
+    expect(slider().style.transform).toMatch(/translateY\(\d/)
+
+    await act(async () => rerender(ui(true)))
     expect(screen.getByRole('dialog')).toBe(panel)
     expect(screen.getAllByTestId('sheet-backdrop')).toHaveLength(1)
+    await waitFor(() => expect(slider().style.transform).toBe('none'), { timeout: 1000 })
+    expect(screen.getByRole('dialog')).toBe(panel)
+  })
+
+  it('opening slides it up from below', async () => {
+    playAnimations()
+    const ui = (open: boolean) => (
+      <Animated seconds={10}>
+        <Harness open={open} onClose={() => {}} />
+      </Animated>
+    )
+    const { rerender } = renderWithMotion(ui(false))
+    await act(async () => rerender(ui(true)))
+    expect(slider().style.transform).toBe('translateY(100%)')
+  })
+
+  it('mounting already open (a resize across a breakpoint) shows it at rest, with no entrance', async () => {
+    playAnimations()
+    await act(async () => {
+      renderWithMotion(
+        <Animated seconds={10}>
+          <Harness open onClose={() => {}} />
+        </Animated>
+      )
+    })
+    expect(slider().style.transform).toBe('none')
+    expect(screen.getByTestId('sheet-backdrop').style.opacity).toBe('1')
   })
 })

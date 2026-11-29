@@ -224,41 +224,45 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
       )}
 
       {/* Phones: a bottom drawer over a dimmed page, dragged down and away from anywhere on it;
-          its list scrolls first while it is not at its top. */}
-      <Sheet
-        open={open && hasToc && !wide}
-        onClose={() => setOpen(false)}
-        dragFrom="sheet"
-        scrollRef={drawerScrollRef}
-        panelProps={{ role: 'dialog', 'aria-modal': true, 'aria-label': labels.title }}
-        className={`flex max-h-[70vh] flex-col rounded-t-2xl pb-[env(safe-area-inset-bottom)] shadow-2xl ${surface}`}
-      >
-        {/* The Sheet's handle sits above, so the title row needs no top padding of its own. */}
-        <div className="flex items-center justify-between px-4 pb-2">
-          <span className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.title}</span>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label={labels.close}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-          >
-            <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden>
-              <path d="M5 5l10 10M15 5 5 15" strokeLinecap="round" />
-            </svg>
-          </button>
-        </div>
-        <div ref={drawerScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-          <TocTree
-            tree={tree}
-            activeId={activeId}
-            onNavigate={navigateFromDrawer}
-            labels={labels}
-            dense={false}
-            scrollRef={drawerScrollRef}
-          />
-        </div>
-        <TocListenRow activeId={activeId} onStart={fromDrawer} className="mx-2 mb-2" />
-      </Sheet>
+          its list scrolls first while it is not at its top. It exists only below `md`, so a
+          resize across it mounts or drops the drawer as it stands, with no entrance or exit,
+          and the scroll lock follows. */}
+      {!wide && (
+        <Sheet
+          open={open && hasToc}
+          onClose={() => setOpen(false)}
+          dragFrom="sheet"
+          scrollRef={drawerScrollRef}
+          panelProps={{ role: 'dialog', 'aria-modal': true, 'aria-label': labels.title }}
+          className={`flex max-h-[70vh] flex-col rounded-t-2xl pb-[env(safe-area-inset-bottom)] shadow-2xl ${surface}`}
+        >
+          {/* The Sheet's handle sits above, so the title row needs no top padding of its own. */}
+          <div className="flex items-center justify-between px-4 pb-2">
+            <span className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.title}</span>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label={labels.close}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+            >
+              <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden>
+                <path d="M5 5l10 10M15 5 5 15" strokeLinecap="round" />
+              </svg>
+            </button>
+          </div>
+          <div ref={drawerScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+            <TocTree
+              tree={tree}
+              activeId={activeId}
+              onNavigate={navigateFromDrawer}
+              labels={labels}
+              dense={false}
+              scrollRef={drawerScrollRef}
+            />
+          </div>
+          <TocListenRow activeId={activeId} onStart={fromDrawer} className="mx-2 mb-2" />
+        </Sheet>
+      )}
 
       {dial.mounted && (
         <>

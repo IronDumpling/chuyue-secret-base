@@ -70,7 +70,9 @@ export function Sheet({ open, onClose, dragFrom, scrollRef, panelProps, panelRef
   if (!ready) return null
 
   return createPortal(
-    <AnimatePresence>
+    // A sheet that mounts already open (its caller's layout just crossed a breakpoint) appears
+    // at rest; opening one that is already there still slides it up.
+    <AnimatePresence initial={false}>
       {open && (
         <m.div
           key="backdrop"

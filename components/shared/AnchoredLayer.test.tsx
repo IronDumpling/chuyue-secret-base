@@ -2,22 +2,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
+import { MotionGlobalConfig } from 'motion'
 import { renderWithMotion } from '@/test/motion'
 import AnchoredLayer from './AnchoredLayer'
 
 // jsdom has no layout and no media queries: `wide` decides which side of `md` the test is on.
 // Motion skips its animations in tests (vitest.setup.ts), so the layer leaves without waiting.
+// `resize` moves the viewport across `md` and tells the layer, as the media query would.
 let wide = false
+const changes = new Set<() => void>()
 beforeEach(() => {
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('prefers-reduced-motion') ? false : wide,
+    get matches() {
+      return query.includes('prefers-reduced-motion') ? false : wide
+    },
     media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (_: string, listener: () => void) => changes.add(listener),
+    removeEventListener: (_: string, listener: () => void) => changes.delete(listener),
   })) as unknown as typeof window.matchMedia
 })
 afterEach(() => {
   cleanup()
+  changes.clear()
+  MotionGlobalConfig.skipAnimations = true
   document.body.style.overflow = ''
 })
 
@@ -42,6 +49,11 @@ async function openLayer() {
   await act(async () => {
     fireEvent.click(screen.getByText('open'))
   })
+}
+
+async function resize(toWide: boolean) {
+  wide = toWide
+  await act(async () => changes.forEach(listener => listener()))
 }
 
 async function settle() {
@@ -122,6 +134,29 @@ describe('AnchoredLayer as a bottom sheet (narrow screens)', () => {
     await settle()
     expect(screen.queryByRole('dialog')).toBeNull()
     vi.restoreAllMocks()
+  })
+})
+
+describe('AnchoredLayer across `md`', () => {
+  beforeEach(() => {
+    wide = false
+  })
+
+  // Animations play for real here: an entrance replayed by the resize would still be at its
+  // first frame when checked.
+  it('crossing `md` while open shows the other layout at rest, with no entrance', async () => {
+    MotionGlobalConfig.skipAnimations = false
+    await openLayer()
+    await resize(true)
+    const popover = screen.getByRole('dialog', { name: 'layer' })
+    expect(popover.style.opacity).toBe('1')
+    expect(popover.style.transform).toBe('none')
+
+    await resize(false)
+    // The sheet's sliding wrapper sits outside its drag layer.
+    const slider = screen.getByRole('dialog', { name: 'layer' }).parentElement!.parentElement!
+    expect(slider.style.transform).toBe('none')
+    expect(document.body.style.overflow).toBe('hidden')
   })
 })
 

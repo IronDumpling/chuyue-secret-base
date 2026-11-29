@@ -136,7 +136,9 @@ export default function AnchoredLayer({
           fixed header (z-50), since the popover scrolls with the page. It goes as soon as the
           layer closes, so a click during the fade reaches the page. */}
       {open && <div className="fixed inset-0 z-30" onClick={() => close.current()} />}
-      <AnimatePresence>
+      {/* Mounting already open means a resize just crossed `md` with the layer up; it appears at
+          rest instead of playing its entrance again. */}
+      <AnimatePresence initial={false}>
         {open && (
           <m.div
             key="popover"
