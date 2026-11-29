@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { LayoutGroup, animate, m, type AnimationPlaybackControls } from 'motion/react'
+import { LayoutGroup, animate, m } from 'motion/react'
 import { FOLDER_STACK_ID, hasStack, stackLayout } from '@/lib/folder-stack'
 import { expectFolderArrival, folderArrivalPending, takeFolderArrival } from '@/lib/motion/arrival'
 import { prefersReducedMotion } from '@/lib/motion/reduced-motion'
@@ -112,7 +112,7 @@ function holdScrollAnchoring() {
 let held: { holder: HTMLElement; height: number; stackHeight: number } | null = null
 let releases = 0
 let releaseTimer: ReturnType<typeof setTimeout> | undefined
-let easing: AnimationPlaybackControls | undefined
+let easing: { stop: () => void } | undefined
 function holdPageHeight(height?: number) {
   const stack = document.getElementById(FOLDER_STACK_ID)
   const holder = stack?.parentElement
@@ -137,8 +137,9 @@ function releasePageHeight(to?: number) {
     if (release === releases) holder.style.minHeight = ''
   }
   if (to >= height || prefersReducedMotion()) return done()
-  easing = animate(holder, { minHeight: [`${height}px`, `${to}px`] }, SPRINGS.snappy)
-  easing.then(done)
+  const easeDown = animate(holder, { minHeight: [`${height}px`, `${to}px`] }, SPRINGS.snappy)
+  easing = easeDown
+  easeDown.then(done)
 }
 
 // Drops every hold and its timers, as if no stack had ever been shown: when the last stack
