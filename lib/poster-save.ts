@@ -2,6 +2,7 @@
 // on iOS the share sheet's "Save Image" can, so there we share the file. Android's share
 // sheet usually has no such entry and its downloads already show in the gallery, so every
 // other device keeps the plain download. Client-safe: no DOM access here, callers pass it in.
+// usePosterShare (lib/usePosterShare.ts) fetches the file and calls the share sheet.
 
 export interface SaveEnv {
   userAgent: string
@@ -10,7 +11,7 @@ export interface SaveEnv {
   canShareFiles: boolean
 }
 
-export function isIOS(env: Pick<SaveEnv, 'userAgent' | 'platform' | 'maxTouchPoints'>): boolean {
+function isIOS(env: Pick<SaveEnv, 'userAgent' | 'platform' | 'maxTouchPoints'>): boolean {
   if (/iPhone|iPad|iPod/.test(env.userAgent)) return true
   // iPadOS reports itself as a Mac; only the touch screen gives it away.
   return env.platform === 'MacIntel' && env.maxTouchPoints > 1

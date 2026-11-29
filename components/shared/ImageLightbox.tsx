@@ -7,7 +7,8 @@ import { useT } from '@/components/shared/LocaleProvider'
 import { usePresence } from '@/lib/motion/usePresence'
 import { lockScroll } from '@/lib/scroll-lock'
 import { withBasePath } from '@/lib/utils'
-import { posterSaveMode, shouldFallbackToDownload } from '@/lib/poster-save'
+import { posterSaveMode } from '@/lib/poster-save'
+import { canShareFiles, usePosterShare } from '@/lib/usePosterShare'
 
 interface ImageLightboxProps {
   images: string[]
@@ -37,10 +38,19 @@ export default function ImageLightbox({
   const shown = state === 'entered'
   const canSave = Boolean(downloadHref && downloadFilename)
   const saveLinkRef = useRef<HTMLAnchorElement>(null)
-  // On iOS the poster is shared (the share sheet's "Save Image" puts it in Photos). It is
-  // fetched as soon as the preview opens: fetching on tap would let iOS decide the share no
-  // longer follows a tap and refuse it.
-  const shareFileRef = useRef<File | null>(null)
+  // On iOS the poster is shared (the share sheet's "Save Image" puts it in Photos); elsewhere the
+  // link downloads it. Decided once the preview opens, since it reads the browser.
+  const sharesPoster =
+    isOpen &&
+    canSave &&
+    typeof navigator !== 'undefined' &&
+    posterSaveMode({
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+      maxTouchPoints: navigator.maxTouchPoints,
+      canShareFiles: canShareFiles(downloadFilename!),
+    }) === 'share'
+  const poster = usePosterShare(downloadHref, downloadFilename, sharesPoster)
   // Touch screens get a long-press hint: in WeChat's browser that is the only way to save.
   // Decided after mount so the server-rendered and first client-rendered HTML match.
   const [touch, setTouch] = useState(false)
@@ -49,41 +59,13 @@ export default function ImageLightbox({
     setTouch(window.matchMedia('(pointer: coarse)').matches)
   }, [])
 
-  useEffect(() => {
-    shareFileRef.current = null
-    if (!isOpen || !downloadHref || !downloadFilename) return
-    const probe = new File([], downloadFilename, { type: 'image/jpeg' })
-    const mode = posterSaveMode({
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      maxTouchPoints: navigator.maxTouchPoints,
-      canShareFiles: typeof navigator.share === 'function' && Boolean(navigator.canShare?.({ files: [probe] })),
-    })
-    if (mode !== 'share') return
-    let cancelled = false
-    fetch(downloadHref)
-      .then(res => res.blob())
-      .then(blob => {
-        if (!cancelled) shareFileRef.current = new File([blob], downloadFilename, { type: blob.type || 'image/jpeg' })
-      })
-      .catch(() => {
-        // Not fetched: the button falls back to the plain download.
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [isOpen, downloadHref, downloadFilename])
-
   const save = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.stopPropagation()
-    const file = shareFileRef.current
-    if (!file) return // plain download through the link
+    if (!poster.hasFile()) return // plain download through the link
     e.preventDefault()
-    navigator.share({ files: [file] }).catch(error => {
-      if (shouldFallbackToDownload(error)) {
-        shareFileRef.current = null
-        saveLinkRef.current?.click()
-      }
+    poster.share().then(outcome => {
+      // The file is dropped on failure, so this click goes through as a download.
+      if (outcome === 'failed') saveLinkRef.current?.click()
     })
   }
 

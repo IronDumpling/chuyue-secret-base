@@ -8,6 +8,7 @@ import ImageLightbox from '@/components/shared/ImageLightbox'
 import { tileIconClass, tileLabelClass } from '@/components/shared/tileStyles'
 import IconSwap from '@/components/shared/IconSwap'
 import AnchoredLayer from '@/components/shared/AnchoredLayer'
+import { usePosterShare } from '@/lib/usePosterShare'
 import { useBreakpoint } from '@/lib/useBreakpoint'
 
 const POPOVER_WIDTH = 288
@@ -126,7 +127,7 @@ function Tile({
 }
 
 // Unified share entry point: Copy Link, Save Poster (preview-then-download), native Web
-// Share (feature-detected, with a best-effort poster file attachment) and one-click links to
+// Share (feature-detected, with the poster attached when it has arrived) and one-click links to
 // platforms that have a web share intent, in an AnchoredLayer (a popover from `md`, a bottom
 // sheet below it). The first option takes focus when it opens.
 export default function ShareBar({ title, description, url, posterPath, filename }: ShareBarProps) {
@@ -137,6 +138,8 @@ export default function ShareBar({ title, description, url, posterPath, filename
   const [canShare, setCanShare] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const desktop = useBreakpoint('md')
+  // The poster rides along with the system share; it is fetched while the menu is open.
+  const poster = usePosterShare(withBasePath(posterPath), filename, open && canShare)
 
   // navigator.share only exists on some browsers; decide after mount so the server-rendered
   // and first client-rendered HTML stay identical.
@@ -166,24 +169,11 @@ export default function ShareBar({ title, description, url, posterPath, filename
     setPreviewOpen(true)
   }
 
-  const systemShare = async () => {
+  // Called straight from the tap, with the poster if it arrived while the menu was open.
+  const systemShare = () => {
     closeMenu()
-    try {
-      let files: File[] | undefined
-      try {
-        const res = await fetch(withBasePath(posterPath))
-        const blob = await res.blob()
-        const file = new File([blob], filename, { type: blob.type || 'image/jpeg' })
-        if (navigator.canShare?.({ files: [file] })) {
-          files = [file]
-        }
-      } catch {
-        // Couldn't fetch/attach the poster; fall back to a text-only share below.
-      }
-      await navigator.share(files ? { title, text: description, url, files } : { title, text: description, url })
-    } catch {
-      // User cancelled the share sheet, or the call was rejected; nothing to do.
-    }
+    // Cancelled or refused: nothing to do, the menu's other options are still there.
+    void poster.share({ title, text: description, url })
   }
 
   const shareToPlatform = (buildUrl: (input: { title: string; url: string }) => string) => {
