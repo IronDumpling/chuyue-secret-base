@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { LayoutGroup, animate, m } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { LayoutGroup, animate, m, type AnimationPlaybackControls } from 'motion/react'
 import { FOLDER_STACK_ID, hasStack, stackLayout } from '@/lib/folder-stack'
 import { expectFolderArrival, folderArrivalPending, takeFolderArrival } from '@/lib/motion/arrival'
 import { prefersReducedMotion } from '@/lib/motion/reduced-motion'
@@ -111,17 +111,23 @@ function holdScrollAnchoring() {
 // short Work page) is held the same way, with the room it lacks, from `height`.
 let held: { holder: HTMLElement; height: number; stackHeight: number } | null = null
 let releases = 0
+let releaseTimer: ReturnType<typeof setTimeout> | undefined
+let easing: AnimationPlaybackControls | undefined
 function holdPageHeight(height?: number) {
   const stack = document.getElementById(FOLDER_STACK_ID)
   const holder = stack?.parentElement
   if (!stack || !holder) return
   held = { holder, height: height ?? holder.offsetHeight, stackHeight: stack.offsetHeight }
   holder.style.minHeight = `${held.height}px`
-  // A choice that changed nothing shown never reaches the release below; let go anyway.
-  setTimeout(releasePageHeight, MOVE_MS)
+  // A choice that changed nothing shown never reaches the release below; let go anyway. The
+  // fallback belongs to this hold alone: one left from an earlier choice would let go of this
+  // one early, with the next chapter's skeleton still showing.
+  clearTimeout(releaseTimer)
+  releaseTimer = setTimeout(releasePageHeight, MOVE_MS)
 }
 // Eases the held height down to `to`, by default the height the container has with the new stack.
 function releasePageHeight(to?: number) {
+  clearTimeout(releaseTimer)
   if (!held) return
   const { holder, height, stackHeight } = held
   held = null
@@ -131,7 +137,34 @@ function releasePageHeight(to?: number) {
     if (release === releases) holder.style.minHeight = ''
   }
   if (to >= height || prefersReducedMotion()) return done()
-  animate(holder, { minHeight: [`${height}px`, `${to}px`] }, SPRINGS.snappy).then(done)
+  easing = animate(holder, { minHeight: [`${height}px`, `${to}px`] }, SPRINGS.snappy)
+  easing.then(done)
+}
+
+// Drops every hold and its timers, as if no stack had ever been shown: when the last stack
+// leaves the page (nothing is left to release them for), and between tests.
+export function resetFolderStackHolds() {
+  clearTimeout(releaseTimer)
+  clearTimeout(anchoringTimer)
+  easing?.stop()
+  easing = undefined
+  if (held) held.holder.style.minHeight = ''
+  held = null
+  releases++
+  document.documentElement.style.overflowAnchor = ''
+}
+
+// A navigation from one stack's page to another's unmounts the old stack and mounts the new one
+// in the same commit, and the holds must carry over between them; so the reset waits for the
+// commit to finish and runs only if no stack has come back.
+let mountedStacks = 0
+function useStackMounted() {
+  useEffect(() => {
+    mountedStacks++
+    return () => {
+      if (--mountedStacks === 0) queueMicrotask(() => mountedStacks === 0 && resetFolderStackHolds())
+    }
+  }, [])
 }
 
 // A Project's versions or a Work's chapters as a pile of file folders. All closed it is a
@@ -140,6 +173,7 @@ function releasePageHeight(to?: number) {
 export default function FolderStack({ items, current, unit, labels, onSelect, isLocal, closeHref, children }: FolderStackProps) {
   const [fanned, setFanned] = useState(false)
   const router = useRouter()
+  useStackMounted()
   // Mid-resize no layout animation should trail the window. `layout={!resizing}` says so for the
   // plain layout elements; for the ones with a layoutId it is Motion's own resize block
   // (updateBlockedByResize) that actually stops them animating.
@@ -228,7 +262,17 @@ export default function FolderStack({ items, current, unit, labels, onSelect, is
     event.preventDefault()
     holdPageHeight()
     if (onSelect && (isLocal?.(index) ?? true)) onSelect(index)
-    else setPending({ index, href })
+    else if (index === current) {
+      // Back to the chapter on screen while another is on its way. That navigation is already
+      // under way and would still land on the other chapter, so a navigation to this same page
+      // takes its place (the router drops the one it supersedes), as a replace, adding nothing
+      // to the history; the other chapter's arrival note is dropped with it.
+      if (pending) {
+        takeFolderArrival(pending.index === null ? null : items[pending.index].key)
+        router.replace(href, { scroll: false })
+      }
+      setPending(null)
+    } else setPending({ index, href })
   }
 
   // The text keeps its size while the folder's box grows or shrinks around it (it is moved, not

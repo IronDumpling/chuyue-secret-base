@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithMotion } from '@/test/motion'
 import { expectFolderArrival, folderArrivalPending, takeFolderArrival } from '@/lib/motion/arrival'
 import { en } from '@/lib/i18n/dictionaries/en'
@@ -8,11 +8,12 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { MotionGlobalConfig } from 'motion'
 import { MotionProvider } from '@/components/motion/MotionProvider'
-import FolderStack, { type FolderItem } from './FolderStack'
+import FolderStack, { resetFolderStackHolds, type FolderItem } from './FolderStack'
 import WorkStack from './Work'
 
 const push = vi.fn()
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+const replace = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }) }))
 
 const chapters: FolderItem[] = [
   { key: '01', label: '01', title: 'The ring', href: '/zh/portfolio/novel/work/01' },
@@ -60,8 +61,12 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  // The page holds outlive a stack by up to a second; none may fire after the test ends.
+  resetFolderStackHolds()
+  vi.useRealTimers()
   window.removeEventListener('click', recordClick)
   push.mockReset()
+  replace.mockReset()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   window.scrollBy = realScrollBy
@@ -134,7 +139,9 @@ describe('FolderStack', () => {
 
     expect(holder.style.minHeight).toBe('9500px')
     expect(document.documentElement.style.overflowAnchor).toBe('none')
-    await waitFor(() => expect(holder.style.minHeight).toBe(''))
+    // No page arrives here, so the hold goes on its one-second fallback, which is also how long
+    // waitFor waits by default: give it room past that.
+    await waitFor(() => expect(holder.style.minHeight).toBe(''), { timeout: 2000 })
   })
 
   it('arriving closed, the Work page scrolls so the stack keeps its offset', () => {
@@ -260,6 +267,49 @@ describe('FolderStack', () => {
 
     expect(onSelect).toHaveBeenCalledWith(1)
     expect(push).not.toHaveBeenCalled()
+    expect(followed).toBe(false)
+    expect(folderArrivalPending()).toBe(false)
+  })
+
+  // A version tap and then a chapter tap within a second: the first choice's fallback release
+  // must not let go of the hold the second one made while its skeleton still shows.
+  it('a second hold within a second is not released by the first hold timer', () => {
+    vi.useFakeTimers()
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.id === 'folder-stack') return 900
+      return this.querySelector('#folder-stack') ? 1400 : 0
+    })
+    const { container } = renderWithMotion(chapterPage(0))
+    const holder = container as HTMLElement
+
+    fireEvent.click(screen.getByRole('link', { name: /The sphere/ }))
+    act(() => void vi.advanceTimersByTime(600))
+    fireEvent.click(screen.getByRole('link', { name: /The secret/ }))
+    expect(holder.style.minHeight).toBe('1400px')
+
+    // A second after the first tap, but not after the second.
+    act(() => void vi.advanceTimersByTime(500))
+    expect(holder.style.minHeight).toBe('1400px')
+
+    act(() => void vi.advanceTimersByTime(600))
+    expect(holder.style.minHeight).toBe('')
+  })
+
+  // Back to the chapter already on screen while another is on its way: the stack shows it again,
+  // and the navigation under way is replaced by one to this same page, so nothing is added to
+  // the history and the window does not land on the other chapter after all.
+  it('tapping the current chapter while another is pending goes back to it without a new entry', () => {
+    renderWithMotion(chapterPage(0))
+    fireEvent.click(screen.getByRole('link', { name: /The sphere/ }))
+    expect(push).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('link', { name: /The ring/ }))
+
+    const open = screen.getByRole('region', { name: '01 · The ring' })
+    expect(open.getAttribute('aria-busy')).toBeNull()
+    expect(within(open).getByText('Chapter text')).toBeTruthy()
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenCalledWith('/zh/portfolio/novel/work/01', { scroll: false })
     expect(followed).toBe(false)
     expect(folderArrivalPending()).toBe(false)
   })
