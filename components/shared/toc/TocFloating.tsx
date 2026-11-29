@@ -12,7 +12,9 @@ import TocTree from './TocTree'
 import { ListIcon, PanelCloseIcon, TocListenRow } from './TocSidebar'
 import IconSwap from '@/components/shared/IconSwap'
 import { Sheet } from '@/components/motion/Sheet'
-import { usePresence, readDuration } from '@/lib/motion/usePresence'
+import { AnimatePresence, m } from 'motion/react'
+import { staggerDelayS } from '@/lib/motion/springs'
+import { readDuration } from '@/lib/motion/usePresence'
 import { useBreakpoint } from '@/lib/useBreakpoint'
 
 interface TocFloatingProps {
@@ -40,7 +42,7 @@ function holdReadingPosition() {
   // and pinning it would not keep the visible line in place.
   const reading = document.querySelector<HTMLElement>('.prose [data-reading]')
   const blocks = document.querySelectorAll<HTMLElement>(
-    '.prose :is(p, li, h1, h2, h3, h4, pre, img, blockquote, table, hr)'
+    '.prose :is(p, li, h1, h2, h3, h4, pre, img, blockquote, table, hr)',
   )
   const header = 96
   const anchor = reading ?? Array.from(blocks).find(el => el.getBoundingClientRect().top >= header)
@@ -56,10 +58,7 @@ function holdReadingPosition() {
 }
 
 const surface = 'border border-gray-200 bg-white/95 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95'
-const dialItem = (exiting: boolean) =>
-  `group relative flex h-10 w-10 items-center justify-center rounded-full text-gray-700 shadow-md transition-colors duration-200 hover:text-primary-600 dark:text-gray-200 dark:hover:text-primary-400 ${
-    exiting ? 'pointer-events-none motion-safe:animate-dial-out' : 'motion-safe:animate-dial-in'
-  } ${surface}`
+const dialItem = `group relative flex h-10 w-10 items-center justify-center rounded-full text-gray-700 shadow-md transition-colors duration-200 hover:text-primary-600 dark:text-gray-200 dark:hover:text-primary-400 ${surface}`
 // Icon-only items explain themselves on hover: to the left on phones (button at the right
 // edge), to the right on tablets (button at the left edge).
 const tooltip =
@@ -93,17 +92,8 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
   const holdScroll = reader?.holdScroll
 
   const showButton = !open && !reading
-  // The sidebar plays its entrance (350ms), then rests; closing plays the exit (250ms) before it
-  // unmounts. Once settled it carries no animation class. The phone drawer is the shared Sheet,
-  // which brings its own motion.
-  const toc = usePresence(open && hasToc, 250, 350)
-  const dial = usePresence(showButton && dialOpen, 150, 300)
-  // Whole class names, so Tailwind can see them.
-  const ANIM = {
-    panel: { enter: 'motion-safe:animate-panel-in', exit: 'motion-safe:animate-panel-out' },
-  }
-  const tocAnim = (kind: keyof typeof ANIM) =>
-    toc.state === 'exit' ? `pointer-events-none ${ANIM[kind].exit}` : toc.state === 'enter' ? ANIM[kind].enter : ''
+  // The tablet panel and the dial's items enter and leave through AnimatePresence below; the
+  // phone drawer is the shared Sheet, which brings its own motion.
 
   // Appears once the first heading (or, without headings, the article) is on screen, and
   // tracks how far through the page we are.
@@ -197,30 +187,44 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
       style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
     >
       {/* Tablets: a sidebar below the header; the article moves right to make room. */}
-      {toc.mounted && (
-        <nav
-          aria-label={labels.title}
-          className={`fixed bottom-0 left-0 top-20 hidden w-72 flex-col border-r border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 md:flex ${tocAnim('panel')}`}
-        >
-          <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
-            <span className="text-base font-semibold text-gray-900 dark:text-gray-100">
-              {labels.title}
-            </span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label={labels.collapse}
-              title={labels.collapse}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+      {/* It exists only from `md`, and `initial={false}` lets a resize across it mount or drop
+          the panel as it stands, with no slide; opening it from the dial still slides it in. */}
+      {wide && (
+        <AnimatePresence initial={false}>
+          {open && hasToc && (
+            <m.nav
+              key="panel"
+              aria-label={labels.title}
+              className="fixed bottom-0 left-0 top-20 flex w-72 flex-col border-r border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
             >
-              <PanelCloseIcon />
-            </button>
-          </div>
-          <div ref={panelScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-            <TocTree tree={tree} activeId={activeId} onNavigate={onNavigate} labels={labels} scrollRef={panelScrollRef} />
-          </div>
-          <TocListenRow activeId={activeId} className="mx-2 mb-4" />
-        </nav>
+              <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
+                <span className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label={labels.collapse}
+                  title={labels.collapse}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+                >
+                  <PanelCloseIcon />
+                </button>
+              </div>
+              <div ref={panelScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+                <TocTree
+                  tree={tree}
+                  activeId={activeId}
+                  onNavigate={onNavigate}
+                  labels={labels}
+                  scrollRef={panelScrollRef}
+                />
+              </div>
+              <TocListenRow activeId={activeId} className="mx-2 mb-4" />
+            </m.nav>
+          )}
+        </AnimatePresence>
       )}
 
       {/* Phones: a bottom drawer over a dimmed page, dragged down and away from anywhere on it;
@@ -233,7 +237,11 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
           onClose={() => setOpen(false)}
           dragFrom="sheet"
           scrollRef={drawerScrollRef}
-          panelProps={{ role: 'dialog', 'aria-modal': true, 'aria-label': labels.title }}
+          panelProps={{
+            role: 'dialog',
+            'aria-modal': true,
+            'aria-label': labels.title,
+          }}
           className={`flex max-h-[70vh] flex-col rounded-t-2xl pb-[env(safe-area-inset-bottom)] shadow-2xl ${surface}`}
         >
           {/* The Sheet's handle sits above, so the title row needs no top padding of its own. */}
@@ -245,7 +253,14 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
               aria-label={labels.close}
               className="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
             >
-              <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden>
+              <svg
+                className="h-5 w-5"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                aria-hidden
+              >
                 <path d="M5 5l10 10M15 5 5 15" strokeLinecap="round" />
               </svg>
             </button>
@@ -264,37 +279,73 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
         </Sheet>
       )}
 
-      {dial.mounted && (
-        <>
-          {/* A faint veil: tapping anywhere else folds the menu. */}
-          <div aria-hidden className={`fixed inset-0 -z-10 bg-black/10 dark:bg-black/30 ${dial.state === 'exit' ? 'pointer-events-none motion-safe:animate-fade-out' : 'motion-safe:animate-fade-in'}`} onClick={() => setDialOpen(false)} />
-          {/* Rises from the main button: contents nearest the thumb, then play, then back to
-              top, the one used least while reading. */}
-          <div className="absolute inset-x-0 bottom-full mb-3 flex flex-col-reverse items-center gap-3">
-            {[
-              hasToc && { label: labels.open, onClick: openToc, icon: <ListIcon className="h-4 w-4" /> },
-              canRead && { label: readLabels.listen, onClick: startReading, icon: <PlayIcon className="ml-px h-4 w-4" /> },
-              { label: labels.backToTop, onClick: backToTop, icon: <ArrowUpIcon className="h-4 w-4" /> },
-            ]
-              .filter(item => !!item)
-              .map((item, i) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.onClick}
-                  aria-label={item.label}
-                  className={dialItem(dial.state === 'exit')}
-                  style={{ animationDelay: dial.state === 'exit' ? '0ms' : `${i * 40}ms` }}
-                >
-                  {item.icon}
-                  <span aria-hidden className={tooltip}>
-                    {item.label}
-                  </span>
-                </button>
-              ))}
-          </div>
-        </>
-      )}
+      <AnimatePresence>
+        {showButton && dialOpen && (
+          <>
+            {/* A faint veil: tapping anywhere else folds the menu. */}
+            <m.div
+              key="veil"
+              aria-hidden
+              className="fixed inset-0 -z-10 bg-black/10 dark:bg-black/30"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDialOpen(false)}
+            />
+            {/* Rises from the main button: contents nearest the thumb, then play, then back to
+                top, the one used least while reading. */}
+            <div key="items" className="absolute inset-x-0 bottom-full mb-3 flex flex-col-reverse items-center gap-3">
+              {[
+                hasToc && {
+                  label: labels.open,
+                  onClick: openToc,
+                  icon: <ListIcon className="h-4 w-4" />,
+                },
+                canRead && {
+                  label: readLabels.listen,
+                  onClick: startReading,
+                  icon: <PlayIcon className="ml-px h-4 w-4" />,
+                },
+                {
+                  label: labels.backToTop,
+                  onClick: backToTop,
+                  icon: <ArrowUpIcon className="h-4 w-4" />,
+                },
+              ]
+                .filter(item => !!item)
+                .map((item, i) => (
+                  <m.button
+                    key={item.label}
+                    type="button"
+                    onClick={item.onClick}
+                    aria-label={item.label}
+                    className={dialItem}
+                    // Items rise one after another, nearest the thumb first, but fold away together so a
+                    // quick close is not held up by the last one.
+                    initial={{ opacity: 0, y: 8, scale: 0.8 }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      transition: { delay: staggerDelayS(i) },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: 8,
+                      scale: 0.8,
+                      transition: { delay: 0 },
+                    }}
+                  >
+                    {item.icon}
+                    <span aria-hidden className={tooltip}>
+                      {item.label}
+                    </span>
+                  </m.button>
+                ))}
+            </div>
+          </>
+        )}
+      </AnimatePresence>
 
       <button
         type="button"
@@ -310,7 +361,14 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
         } ${surface}`}
       >
         <svg aria-hidden className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 48 48">
-          <circle cx="24" cy="24" r={RING_RADIUS} fill="none" strokeWidth={2} className="stroke-gray-200 dark:stroke-gray-800" />
+          <circle
+            cx="24"
+            cy="24"
+            r={RING_RADIUS}
+            fill="none"
+            strokeWidth={2}
+            className="stroke-gray-200 dark:stroke-gray-800"
+          />
           <circle
             cx="24"
             cy="24"
@@ -326,7 +384,11 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
         {menu ? (
           // The dots (a menu, not the contents' list glyph, and the same on either side of the
           // screen) turn flat and give way to a close cross while the menu is open.
-          <IconSwap a={<EllipsisVerticalIcon className="h-5 w-5" />} b={<XIcon className="h-5 w-5" />} showB={dialOpen} />
+          <IconSwap
+            a={<EllipsisVerticalIcon className="h-5 w-5" />}
+            b={<XIcon className="h-5 w-5" />}
+            showB={dialOpen}
+          />
         ) : (
           <ArrowUpIcon className="h-5 w-5" />
         )}

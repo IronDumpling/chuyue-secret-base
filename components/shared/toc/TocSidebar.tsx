@@ -9,7 +9,7 @@ import { ArrowUpIcon, PlayIcon } from '@/components/shared/read-aloud/icons'
 import TocTree from './TocTree'
 import { scrollToTop } from './useActiveHeading'
 import { useTocCollapsed } from './useTocCollapsed'
-import { usePresence } from '@/lib/motion/usePresence'
+import { AnimatePresence, m } from 'motion/react'
 
 interface TocSidebarProps {
   tree: TocNode[]
@@ -42,7 +42,10 @@ function useListen(activeId: string | null): { label: string; start: () => void 
   const reader = useReadAloud()
   const t = useT().readAloud
   if (!reader || reader.active || reader.supported === false) return null
-  return { label: activeId ? t.listenFromHere : t.listen, start: () => reader.start(activeId ?? undefined) }
+  return {
+    label: activeId ? t.listenFromHere : t.listen,
+    start: () => reader.start(activeId ?? undefined),
+  }
 }
 
 // Under the list.
@@ -108,11 +111,14 @@ function useScrolledDown(): boolean {
 
 // A circle in a square hit area: `p-1.5` beside the listen row's text, `p-0.5` on the rail
 // (as wide as the rail).
-const circleButton = 'group flex shrink-0 items-center justify-center motion-safe:animate-fade-in'
+const circleButton = 'group flex shrink-0 items-center justify-center'
+// Both circle buttons fade in as they appear (the rail's end shows and hides them as the page scrolls).
+const circleFade = { initial: { opacity: 0 }, animate: { opacity: 1 } }
 
 function BackToTopButton({ label, pad = 'p-1.5', hidden = false }: { label: string; pad?: string; hidden?: boolean }) {
   return (
-    <button
+    <m.button
+      {...circleFade}
       type="button"
       onClick={scrollToTop}
       aria-label={label}
@@ -123,7 +129,7 @@ function BackToTopButton({ label, pad = 'p-1.5', hidden = false }: { label: stri
       <span className={topCircle}>
         <ArrowUpIcon className="h-3.5 w-3.5" />
       </span>
-    </button>
+    </m.button>
   )
 }
 
@@ -136,7 +142,8 @@ function RailEnd({ activeId, showTop, topLabel }: { activeId: string | null; sho
   return (
     <div className="flex items-center">
       {listen && (
-        <button
+        <m.button
+          {...circleFade}
           type="button"
           onClick={listen.start}
           aria-label={listen.label}
@@ -146,7 +153,7 @@ function RailEnd({ activeId, showTop, topLabel }: { activeId: string | null; sho
           <span className={playCircle}>
             <PlayIcon className="ml-px h-3 w-3" />
           </span>
-        </button>
+        </m.button>
       )}
       <div
         aria-hidden={!showTop}
@@ -169,7 +176,6 @@ export default function TocSidebar({ tree, activeId, onNavigate, labels }: TocSi
   // Width of the hover card while it is shown; it fits into the gutter left of the rail.
   const [peekWidth, setPeekWidth] = useState(PEEK_MIN_WIDTH)
   const [peekOpen, setPeekOpen] = useState(false)
-  const peek = usePresence(peekOpen, 150, 200)
   const closeTimer = useRef<ReturnType<typeof setTimeout>>()
   const railRef = useRef<HTMLElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -226,25 +232,30 @@ export default function TocSidebar({ tree, activeId, onNavigate, labels }: TocSi
               />
             ))}
           </div>
-          {peek.mounted && (
-            <div className="absolute right-full top-0 z-30 pr-2">
-              <div
-                className={`${card} ${
-                  peek.state === 'exit'
-                    ? 'pointer-events-none motion-safe:animate-fade-out'
-                    : peek.state === 'enter'
-                      ? 'motion-safe:animate-fade-slide'
-                      : ''
-                }`}
-                style={{ width: peekWidth }}
-              >
-                <div ref={scrollRef} className="max-h-[calc(100vh-10rem)] overflow-y-auto overscroll-contain p-2">
-                  <TocTree tree={tree} activeId={activeId} onNavigate={onNavigate} labels={labels} scrollRef={scrollRef} />
-                  <TocListenRow activeId={activeId} />
-                </div>
+          <AnimatePresence>
+            {peekOpen && (
+              <div key="peek" className="absolute right-full top-0 z-30 pr-2">
+                <m.div
+                  className={card}
+                  style={{ width: peekWidth }}
+                  initial={{ opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0 }}
+                >
+                  <div ref={scrollRef} className="max-h-[calc(100vh-10rem)] overflow-y-auto overscroll-contain p-2">
+                    <TocTree
+                      tree={tree}
+                      activeId={activeId}
+                      onNavigate={onNavigate}
+                      labels={labels}
+                      scrollRef={scrollRef}
+                    />
+                    <TocListenRow activeId={activeId} />
+                  </div>
+                </m.div>
               </div>
-            </div>
-          )}
+            )}
+          </AnimatePresence>
         </nav>
         <RailEnd activeId={activeId} showTop={scrolledDown} topLabel={labels.backToTop} />
       </div>
@@ -257,9 +268,7 @@ export default function TocSidebar({ tree, activeId, onNavigate, labels }: TocSi
       className="sticky top-28 ml-auto flex max-h-[calc(100vh-8rem-var(--dock-h,0px))] w-full max-w-56 flex-col"
     >
       <div className="mb-2 flex items-center justify-between gap-2 pl-1">
-        <span className="text-base font-semibold text-gray-900 dark:text-gray-100">
-          {labels.title}
-        </span>
+        <span className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.title}</span>
         <button
           type="button"
           onClick={() => setCollapsed(true)}
@@ -273,10 +282,7 @@ export default function TocSidebar({ tree, activeId, onNavigate, labels }: TocSi
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
         <TocTree tree={tree} activeId={activeId} onNavigate={onNavigate} labels={labels} scrollRef={scrollRef} />
       </div>
-      <TocListenRow
-        activeId={activeId}
-        trailing={scrolledDown && <BackToTopButton label={labels.backToTop} />}
-      />
+      <TocListenRow activeId={activeId} trailing={scrolledDown && <BackToTopButton label={labels.backToTop} />} />
     </nav>
   )
 }
@@ -285,7 +291,16 @@ export default function TocSidebar({ tree, activeId, onNavigate, labels }: TocSi
 // "go back". From Lucide (panel-left-close / panel-left-open).
 export function PanelCloseIcon({ className = 'h-4 w-4' }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <rect width="18" height="18" x="3" y="3" rx="2" />
       <path d="M9 3v18" />
       <path d="m16 15-3-3 3-3" />
@@ -295,7 +310,16 @@ export function PanelCloseIcon({ className = 'h-4 w-4' }: { className?: string }
 
 export function PanelOpenIcon({ className = 'h-4 w-4' }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <rect width="18" height="18" x="3" y="3" rx="2" />
       <path d="M9 3v18" />
       <path d="m14 9 3 3-3 3" />

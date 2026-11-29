@@ -69,3 +69,57 @@ describe('TocFloating drawer', () => {
     expect(document.body.style.overflow).toBe('hidden')
   })
 })
+
+function renderFloating() {
+  return renderWithMotion(
+    <LocaleProvider locale="en" dictionary={en}>
+      <TocFloating tree={tree} activeId={null} onNavigate={() => {}} labels={en.toc} />
+    </LocaleProvider>
+  )
+}
+const click = (label: string) => act(async () => void fireEvent.click(screen.getByLabelText(label)))
+
+describe('TocFloating dial', () => {
+  it('the dial unmounts after closing and remounts when reopened during its exit', async () => {
+    renderFloating()
+    await click(en.readAloud.menu)
+    expect(screen.getByLabelText(en.toc.open)).toBeTruthy()
+
+    await click(en.readAloud.closeMenu)
+    expect(screen.queryByLabelText(en.toc.open)).toBeNull()
+
+    // Real springs, so the exit is still under way when the menu is opened again.
+    MotionGlobalConfig.skipAnimations = false
+    await click(en.readAloud.menu)
+    await click(en.readAloud.closeMenu)
+    await click(en.readAloud.menu)
+    expect(screen.getByLabelText(en.toc.open)).toBeTruthy()
+    expect(screen.getAllByLabelText(en.toc.open)).toHaveLength(1)
+  })
+})
+
+describe('TocFloating tablet panel', () => {
+  async function openPanel() {
+    await click(en.readAloud.menu)
+    await click(en.toc.open)
+  }
+
+  it('the panel is not rendered after Escape', async () => {
+    wide = true
+    renderFloating()
+    await openPanel()
+    expect(screen.getByRole('navigation', { name: en.toc.title })).toBeTruthy()
+
+    await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }))
+    expect(screen.queryByRole('navigation', { name: en.toc.title })).toBeNull()
+  })
+
+  it('crossing `md` while open mounts the panel at rest', async () => {
+    renderFloating()
+    await openPanel()
+    MotionGlobalConfig.skipAnimations = false
+    await resize(true)
+    const panel = screen.getByRole('navigation', { name: en.toc.title })
+    expect(panel.style.transform).toBe('none')
+  })
+})
