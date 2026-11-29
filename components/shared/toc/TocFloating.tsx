@@ -10,10 +10,9 @@ import { ArrowUpIcon, EllipsisVerticalIcon, PlayIcon, XIcon } from '@/components
 import { scrollToTop } from './useActiveHeading'
 import TocTree from './TocTree'
 import { ListIcon, PanelCloseIcon, TocListenRow } from './TocSidebar'
-import { useDragToDismiss } from './useDragToDismiss'
 import IconSwap from '@/components/shared/IconSwap'
+import { Sheet } from '@/components/motion/Sheet'
 import { usePresence, readDuration } from '@/lib/motion/usePresence'
-import { lockScroll } from '@/lib/scroll-lock'
 import { useBreakpoint } from '@/lib/useBreakpoint'
 
 interface TocFloatingProps {
@@ -86,8 +85,6 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
   const [progress, setProgress] = useState(0)
   const panelScrollRef = useRef<HTMLDivElement>(null)
   const drawerScrollRef = useRef<HTMLDivElement>(null)
-  const drawerRef = useRef<HTMLDivElement>(null)
-  const backdropRef = useRef<HTMLDivElement>(null)
   const wide = useBreakpoint('md')
 
   const hasToc = tree.length > 0
@@ -96,16 +93,14 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
   const holdScroll = reader?.holdScroll
 
   const showButton = !open && !reading
-  // Drawer, backdrop and sidebar play their entrance (350ms), then rest; closing plays the exit
-  // (250ms) before they unmount. Once settled they carry no animation class, so a resize across
-  // `md` that reveals the other layout does not replay it.
+  // The sidebar plays its entrance (350ms), then rests; closing plays the exit (250ms) before it
+  // unmounts. Once settled it carries no animation class. The phone drawer is the shared Sheet,
+  // which brings its own motion.
   const toc = usePresence(open && hasToc, 250, 350)
   const dial = usePresence(showButton && dialOpen, 150, 300)
   // Whole class names, so Tailwind can see them.
   const ANIM = {
-    drawer: { enter: 'motion-safe:animate-drawer-in', exit: 'motion-safe:animate-drawer-out' },
     panel: { enter: 'motion-safe:animate-panel-in', exit: 'motion-safe:animate-panel-out' },
-    fade: { enter: 'motion-safe:animate-fade-in', exit: 'motion-safe:animate-fade-out' },
   }
   const tocAnim = (kind: keyof typeof ANIM) =>
     toc.state === 'exit' ? `pointer-events-none ${ANIM[kind].exit}` : toc.state === 'enter' ? ANIM[kind].enter : ''
@@ -155,12 +150,6 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
     }
   }, [open, setOpen, holdScroll])
 
-  // The drawer covers the page on phones; keep the page from scrolling behind it. Follows the
-  // viewport, so resizing across `md` while open locks or unlocks to match.
-  useEffect(() => {
-    if (open && !wide) return lockScroll()
-  }, [open, wide])
-
   useEffect(() => {
     if (!dialOpen) return
     const onKey = (event: KeyboardEvent) => {
@@ -174,14 +163,6 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
   useEffect(() => {
     if (reading) setDialOpen(false)
   }, [reading])
-
-  useDragToDismiss({
-    enabled: open && hasToc && toc.state !== 'exit',
-    sheetRef: drawerRef,
-    scrollRef: drawerScrollRef,
-    backdropRef,
-    onDismiss: () => setOpen(false),
-  })
 
   // Close the drawer, then act once the body scroll lock has come off (the action scrolls).
   const fromDrawer = (action: () => void) => {
@@ -205,88 +186,79 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
   const menu = hasToc || canRead
   const onMainClick = menu ? () => setDialOpen(value => !value) : backToTop
   const mainLabel = menu ? (dialOpen ? readLabels.closeMenu : readLabels.menu) : labels.backToTop
-  // Open on a phone, the drawer covers the header (z-50); on a tablet the sidebar stays under it
-  // so the header's scroll shadow falls across the sidebar the same as across the article.
+  // On a tablet the sidebar stays under the header (z-50) so the header's scroll shadow falls
+  // across the sidebar the same as across the article. The phone drawer is a Sheet in its own
+  // layer over everything, header included.
   return (
     <div
-      className={`fixed right-4 md:left-4 md:right-auto ${open ? 'z-[60] md:z-40' : 'z-40'} motion-safe:transition-opacity motion-safe:duration-300 ${
+      className={`fixed right-4 z-40 md:left-4 md:right-auto motion-safe:transition-opacity motion-safe:duration-300 ${
         (visible && !reading) || open ? 'opacity-100' : 'pointer-events-none opacity-0'
       }`}
       style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
     >
+      {/* Tablets: a sidebar below the header; the article moves right to make room. */}
       {toc.mounted && (
-        <>
-          {/* Tablets: a sidebar below the header; the article moves right to make room. */}
-          <nav
-            aria-label={labels.title}
-            className={`fixed bottom-0 left-0 top-20 hidden w-72 flex-col border-r border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 md:flex ${tocAnim('panel')}`}
-          >
-            <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
-              <span className="text-base font-semibold text-gray-900 dark:text-gray-100">
-                {labels.title}
-              </span>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label={labels.collapse}
-                title={labels.collapse}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-              >
-                <PanelCloseIcon />
-              </button>
-            </div>
-            <div ref={panelScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-              <TocTree tree={tree} activeId={activeId} onNavigate={onNavigate} labels={labels} scrollRef={panelScrollRef} />
-            </div>
-            <TocListenRow activeId={activeId} className="mx-2 mb-4" />
-          </nav>
-
-          {/* Phones: a bottom drawer over a dimmed page. */}
-          <div className="md:hidden">
-            <div
-              ref={backdropRef}
-              aria-hidden
-              className={`fixed inset-0 bg-black/40 ${tocAnim('fade')}`}
+        <nav
+          aria-label={labels.title}
+          className={`fixed bottom-0 left-0 top-20 hidden w-72 flex-col border-r border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 md:flex ${tocAnim('panel')}`}
+        >
+          <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
+            <span className="text-base font-semibold text-gray-900 dark:text-gray-100">
+              {labels.title}
+            </span>
+            <button
+              type="button"
               onClick={() => setOpen(false)}
-            />
-            {/* Drags down and away (useDragToDismiss), like the sheets it imitates. */}
-            <div
-              ref={drawerRef}
-              role="dialog"
-              aria-modal="true"
-              aria-label={labels.title}
-              className={`fixed inset-x-0 bottom-0 flex max-h-[70vh] flex-col rounded-t-2xl shadow-2xl ${tocAnim('drawer')} ${surface}`}
-              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+              aria-label={labels.collapse}
+              title={labels.collapse}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
             >
-              <div aria-hidden className="mx-auto mt-2 h-1 w-10 rounded-full bg-gray-300 dark:bg-gray-700" />
-              <div className="flex items-center justify-between px-4 py-2">
-                <span className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.title}</span>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label={labels.close}
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-                >
-                  <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden>
-                    <path d="M5 5l10 10M15 5 5 15" strokeLinecap="round" />
-                  </svg>
-                </button>
-              </div>
-              <div ref={drawerScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-                <TocTree
-                  tree={tree}
-                  activeId={activeId}
-                  onNavigate={navigateFromDrawer}
-                  labels={labels}
-                  dense={false}
-                  scrollRef={drawerScrollRef}
-                />
-              </div>
-              <TocListenRow activeId={activeId} onStart={fromDrawer} className="mx-2 mb-2" />
-            </div>
+              <PanelCloseIcon />
+            </button>
           </div>
-        </>
+          <div ref={panelScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+            <TocTree tree={tree} activeId={activeId} onNavigate={onNavigate} labels={labels} scrollRef={panelScrollRef} />
+          </div>
+          <TocListenRow activeId={activeId} className="mx-2 mb-4" />
+        </nav>
       )}
+
+      {/* Phones: a bottom drawer over a dimmed page, dragged down and away from anywhere on it;
+          its list scrolls first while it is not at its top. */}
+      <Sheet
+        open={open && hasToc && !wide}
+        onClose={() => setOpen(false)}
+        dragFrom="sheet"
+        scrollRef={drawerScrollRef}
+        panelProps={{ role: 'dialog', 'aria-modal': true, 'aria-label': labels.title }}
+        className={`flex max-h-[70vh] flex-col rounded-t-2xl pb-[env(safe-area-inset-bottom)] shadow-2xl ${surface}`}
+      >
+        {/* The Sheet's handle sits above, so the title row needs no top padding of its own. */}
+        <div className="flex items-center justify-between px-4 pb-2">
+          <span className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.title}</span>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label={labels.close}
+            className="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+          >
+            <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden>
+              <path d="M5 5l10 10M15 5 5 15" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div ref={drawerScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+          <TocTree
+            tree={tree}
+            activeId={activeId}
+            onNavigate={navigateFromDrawer}
+            labels={labels}
+            dense={false}
+            scrollRef={drawerScrollRef}
+          />
+        </div>
+        <TocListenRow activeId={activeId} onStart={fromDrawer} className="mx-2 mb-2" />
+      </Sheet>
 
       {dial.mounted && (
         <>

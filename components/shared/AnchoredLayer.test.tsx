@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
+import { renderWithMotion } from '@/test/motion'
 import AnchoredLayer from './AnchoredLayer'
 
-// jsdom has no layout and no media queries: `wide` decides which side of `md` the test is on,
-// and reduced motion is on so the layer unmounts without waiting for its exit transition.
+// jsdom has no layout and no media queries: `wide` decides which side of `md` the test is on.
+// Motion skips its animations in tests (vitest.setup.ts), so the layer leaves without waiting.
 let wide = false
 beforeEach(() => {
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('prefers-reduced-motion') ? true : wide,
+    matches: query.includes('prefers-reduced-motion') ? false : wide,
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -37,7 +38,7 @@ function Harness() {
 }
 
 async function openLayer() {
-  render(<Harness />)
+  renderWithMotion(<Harness />)
   await act(async () => {
     fireEvent.click(screen.getByText('open'))
   })
@@ -84,7 +85,7 @@ describe('AnchoredLayer as a bottom sheet (narrow screens)', () => {
       fireEvent.click(screen.getByText('open'))
     })
     await act(async () => {
-      fireEvent.click(screen.getByTestId('anchored-layer-backdrop'))
+      fireEvent.click(screen.getByTestId('sheet-backdrop'))
     })
     await settle()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -101,19 +102,26 @@ describe('AnchoredLayer as a bottom sheet (narrow screens)', () => {
 
   it('closes when the handle is swiped down far enough, not on a short drag', async () => {
     await openLayer()
-    const handle = screen.getByRole('dialog').firstElementChild as HTMLElement
+    const handle = screen.getByTestId('sheet-handle')
+    // Slow drags, so only the distance decides: the finger rests before it lifts.
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const swipe = (to: number) => {
+      fireEvent.touchStart(handle, { touches: [{ clientY: 100 }] })
+      now += 500
+      fireEvent.touchMove(handle, { touches: [{ clientY: to }] })
+      now += 500
+      fireEvent.touchEnd(handle, { touches: [] })
+    }
 
-    fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 })
-    fireEvent.pointerUp(handle, { clientY: 130, pointerId: 1 })
+    swipe(120)
     await settle()
     expect(screen.getByRole('dialog')).toBeTruthy()
 
-    await act(async () => {
-      fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 })
-      fireEvent.pointerUp(handle, { clientY: 200, pointerId: 1 })
-    })
+    await act(async () => swipe(200))
     await settle()
     expect(screen.queryByRole('dialog')).toBeNull()
+    vi.restoreAllMocks()
   })
 })
 
