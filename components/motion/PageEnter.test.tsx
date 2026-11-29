@@ -18,7 +18,19 @@ async function settle() {
   })
 }
 
+// Order matters in this file: the first test is the first PageEnter mounted since the module
+// loaded (a hard load of the site), and every later one stands for a client-side navigation.
 describe('PageEnter', () => {
+  it('PageEnter shows the first page of a hard load as it is, with no fade in the HTML', () => {
+    MotionGlobalConfig.skipAnimations = false
+    const { getByTestId } = renderWithMotion(
+      <PageEnter>
+        <p data-testid="child">page</p>
+      </PageEnter>,
+    )
+    expect(getByTestId('child').parentElement!.getAttribute('style') ?? '').not.toMatch(/opacity|transform/)
+  })
+
   it('PageEnter leaves no transform or opacity on the wrapper once settled', async () => {
     MotionGlobalConfig.skipAnimations = false
     const { getByTestId } = renderWithMotion(
@@ -27,13 +39,11 @@ describe('PageEnter', () => {
       </PageEnter>,
     )
     await settle()
-    const wrapper = getByTestId('child').parentElement!
-    expect(['', 'none']).toContain(wrapper.style.transform)
-    expect(['', '1']).toContain(wrapper.style.opacity)
-    expect(wrapper.style.willChange).toBe('')
+    const style = getByTestId('child').parentElement!.getAttribute('style') ?? ''
+    expect(style).not.toMatch(/opacity|transform|will-change/)
   })
 
-  it('PageEnter starts hidden, then shows the page', () => {
+  it('PageEnter starts a client-side navigation hidden, then shows the page', () => {
     MotionGlobalConfig.skipAnimations = false
     const { getByTestId } = renderWithMotion(
       <PageEnter>
