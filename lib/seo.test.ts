@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { summarize, buildEntryMetadata, buildPageMetadata } from './seo'
-import type { Entry } from './entry-types'
+import { summarize, buildEntryMetadata, buildPageMetadata, buildChapterMetadata, chapterPage } from './seo'
+import { getShareProps } from './share'
+import type { Chapter, Entry } from './entry-types'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -120,5 +121,51 @@ describe('buildEntryMetadata', () => {
       'x-default': `${base}/en/blog/films/her-review/`,
     })
     expect(meta.openGraph).toMatchObject({ url: `${base}/zh/blog/films/her-review/`, publishedTime: '2026-01-04T00:00:00.000Z' })
+  })
+})
+
+describe('a Chapter page', () => {
+  const target = { kind: 'portfolio', category: 'novel', slug: 'ring' } as const
+  const work: Entry<'portfolio'> = {
+    slug: 'ring',
+    frontMatter: {
+      title: '代号环',
+      category: 'novel',
+      group: 'art',
+      date: '2026-11-28',
+      description: '从江底醒来',
+      github: [],
+      demo: [],
+      website: [],
+      versions: [],
+    },
+    content: 'Prologue',
+    lang: 'zh',
+    isFallback: false,
+    target,
+    nativeLanguages: ['zh'],
+    chapters: [],
+  } as unknown as Entry<'portfolio'>
+  const chapter: Chapter = {
+    slug: '01',
+    title: '冷启动',
+    label: '01',
+    target: { ...target, chapter: '01' },
+    lang: 'zh',
+    nativeLanguages: ['zh'],
+    content: 'Chapter one',
+    work,
+  }
+
+  it('is shared under the same title, description and URL as its metadata', () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_PATH', '/chuyue-secret-base')
+    const meta = buildChapterMetadata(chapter, 'zh')
+    const share = getShareProps(chapterPage(chapter), 'zh')
+    expect(meta.title).toBe('冷启动 · 代号环')
+    expect(share.title).toBe(meta.title)
+    expect(share.description).toBe(meta.description)
+    expect(share.url).toBe(meta.openGraph?.url)
+    // A chapter shares its Work's poster.
+    expect(share.posterPath).toBe('/share/poster/zh/portfolio/novel/ring.jpg')
   })
 })

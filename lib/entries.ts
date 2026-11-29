@@ -12,6 +12,7 @@ import { LOCALES, DEFAULT_LOCALE, type Locale } from './i18n/config'
 import { normalizeFrontMatter, normalizeLinks, normalizeVersions } from './frontmatter'
 import { getCategories, getGroupOf, isValidCategory, type CategoryId, type Section } from './taxonomy'
 import type { Chapter, ChapterRef, Entry } from './entry-types'
+import type { PageTarget } from './share-paths'
 
 interface RawFile {
   category: string
@@ -130,13 +131,14 @@ function nativeLanguagesOf<T>(files: LangFile<T>[]): Map<string, Locale[]> {
   return native
 }
 
-function chapterTexts(files: LangFile<RawChapter>[], lang: Locale): ChapterText[] {
+function chapterTexts(files: LangFile<RawChapter>[], lang: Locale, work: PageTarget): ChapterText[] {
   const native = nativeLanguagesOf(files)
   return pickLocalized(files, lang)
     .map(({ slug, lang: textLang, value }) => ({
       slug,
       title: String(value.data.title).trim(),
       label: typeof value.data.label === 'string' && value.data.label.trim() ? value.data.label.trim() : slug,
+      target: { ...work, chapter: slug },
       lang: textLang,
       nativeLanguages: LOCALES.filter(l => native.get(slug)!.includes(l)),
       content: value.content,
@@ -213,7 +215,8 @@ export function createContentIndex(root: string, { cache = false }: { cache?: bo
     for (const lang of LOCALES) {
       const texts = new Map<string, ChapterText>()
       const picked = pickLocalized(files, lang).map(file => {
-        const chapters = chapterTexts(file.value.chapters ?? [], lang)
+        const work = { kind: section, category: file.value.category, slug: file.value.slug }
+        const chapters = chapterTexts(file.value.chapters ?? [], lang, work)
         for (const c of chapters) texts.set(chapterKey(file.value.category, file.value.slug, c.slug), c)
         const refs = chapters.map(({ content: _content, ...ref }) => ref)
         return toEntry(section, file, LOCALES.filter(l => native.get(file.slug)!.includes(l)), refs)

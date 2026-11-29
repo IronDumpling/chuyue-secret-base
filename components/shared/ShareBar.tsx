@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useT } from '@/components/shared/LocaleProvider'
 import { withBasePath } from '@/lib/utils'
 import { SHARE_TARGETS } from '@/lib/share-targets'
+import type { ShareProps } from '@/lib/share'
 import ImageLightbox from '@/components/shared/ImageLightbox'
 import { tileIconClass, tileLabelClass } from '@/components/shared/tileStyles'
 import IconSwap from '@/components/shared/IconSwap'
@@ -13,13 +14,6 @@ import { useBreakpoint } from '@/lib/useBreakpoint'
 
 const POPOVER_WIDTH = 288
 
-interface ShareBarProps {
-  title: string
-  description?: string
-  url: string
-  posterPath: string
-  filename: string
-}
 
 function ShareIcon({ className = 'w-5 h-5' }: { className?: string }) {
   return (
@@ -130,7 +124,7 @@ function Tile({
 // Share (feature-detected, with the poster attached when it has arrived) and one-click links to
 // platforms that have a web share intent, in an AnchoredLayer (a popover from `md`, a bottom
 // sheet below it). The first option takes focus when it opens.
-export default function ShareBar({ title, description, url, posterPath, filename }: ShareBarProps) {
+export default function ShareBar({ title, description, url, posterPath, filename }: ShareProps) {
   const t = useT()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)

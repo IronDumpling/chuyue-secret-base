@@ -14,7 +14,7 @@ import WorkStack from '@/components/shared/folder-stack/Work'
 import { VersionsProvider, VersionStack, VersionToc } from '@/components/shared/folder-stack/Versions'
 import { describeLink, pickPrimaryLink, secondaryLinks } from '@/lib/link-icon'
 import { getShareProps } from '@/lib/share'
-import { summarize } from '@/lib/seo'
+import { chapterPage, entryPage } from '@/lib/seo'
 import { formatLongDay } from '@/lib/date'
 import { localePath } from '@/lib/i18n/paths'
 import { getDictionary } from '@/lib/i18n'
@@ -66,7 +66,7 @@ function plainToc(headings: TocHeading[], t: Dictionary): Pick<Body, 'toc' | 'ha
 // versions and a Work with chapters show their body as a folder stack (CONTEXT.md).
 export default async function EntryDetail({ entry, lang, badges, chapter }: EntryDetailProps) {
   const section = entry.target.kind
-  const { title, description, images } = entry.frontMatter
+  const { title, images } = entry.frontMatter
   const t = getDictionary(lang)
   const versions = entry.target.kind === 'portfolio' ? (entry as Entry<'portfolio'>).frontMatter.versions : []
 
@@ -82,7 +82,8 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
   const links = { github: entry.frontMatter.github, demo: entry.frontMatter.demo, website: entry.frontMatter.website }
   const primary = pickPrimaryLink(links)
   const secondary = secondaryLinks(links, primary)
-  const shareTarget = chapter ? { ...entry.target, chapter: chapter.slug } : entry.target
+  // The same PageInfo the route's metadata is built from, so the share text matches it.
+  const pageInfo = chapter ? chapterPage(chapter) : entryPage(entry)
 
   const page = (
     <ReadAloudProvider lang={body.contentLang} title={title} hasToc={body.hasToc}>
@@ -117,7 +118,7 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
             {secondary.map(link => (
               <LinkTile key={link.url} href={link.url} {...tileProps(link)} />
             ))}
-            <ShareBar {...getShareProps(shareTarget, lang, title, summarize(description, entry.content))} />
+            <ShareBar {...getShareProps(pageInfo, lang)} />
             <ReadAloudButton />
           </div>
 
@@ -214,7 +215,7 @@ async function workBody(entry: Entry, chapter: Chapter | undefined, lang: Locale
       key: c.slug,
       label: c.label,
       title: c.title,
-      href: `${pagePath({ ...entry.target, chapter: c.slug }, lang)}#${FOLDER_STACK_ID}`,
+      href: `${pagePath(c.target, lang)}#${FOLDER_STACK_ID}`,
     })),
   ]
   // A chapter's page shows that chapter; the Work's page holds the prologue (closed at first).

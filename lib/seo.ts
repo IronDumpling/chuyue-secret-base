@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { absoluteUrl } from './site'
-import { pagePath, shareImagePath, type ShareTarget } from './share-paths'
+import { pagePath, shareImagePath, type PageTarget } from './share-paths'
 import { DEFAULT_LOCALE, LOCALES, type Locale } from './i18n/config'
 import { getDictionary } from './i18n'
 import type { Chapter, Entry } from './entry-types'
@@ -33,7 +33,7 @@ interface PageMetaInput {
   languages?: Locale[]
 }
 
-export function buildPageMetadata(t: ShareTarget, lang: Locale, o: PageMetaInput): Metadata {
+export function buildPageMetadata(t: PageTarget, lang: Locale, o: PageMetaInput): Metadata {
   const url = absoluteUrl(pagePath(t, lang))
   const canonical = absoluteUrl(pagePath(t, o.contentLang ?? lang))
   const image = absoluteUrl(shareImagePath(t, 'og', lang))
@@ -73,29 +73,47 @@ export function buildPageMetadata(t: ShareTarget, lang: Locale, o: PageMetaInput
   }
 }
 
-// Metadata for a Post or Project page. Only the languages the entry is really written in
-// get an hreflang link; a fallback page's canonical points at the real language.
-export function buildEntryMetadata(entry: Entry, pageLang: Locale): Metadata {
-  return buildPageMetadata(entry.target, pageLang, {
+// What a page says about itself: its title, description and text, its languages and its
+// target. Both its metadata and its share button are built from this, so they always agree.
+export interface PageInfo extends PageMetaInput {
+  target: PageTarget
+}
+
+// A Post or Project page. Only the languages the entry is really written in get an hreflang
+// link; a fallback page's canonical points at the real language.
+export function entryPage(entry: Entry): PageInfo {
+  return {
+    target: entry.target,
     title: entry.frontMatter.title,
     description: entry.frontMatter.description,
     body: entry.content,
     date: String(entry.frontMatter.date),
     contentLang: entry.lang,
     languages: entry.nativeLanguages,
-  })
+  }
 }
 
-// Metadata for one Chapter of a Work. Its URL is the Work's plus the chapter; the share images
-// are the Work's (shareImagePath ignores the chapter).
-export function buildChapterMetadata(chapter: Chapter, pageLang: Locale): Metadata {
+// One Chapter of a Work: titled "chapter · work", described by the Work. Its URL is the Work's
+// plus the chapter; the share images are the Work's (shareImagePath ignores the chapter).
+export function chapterPage(chapter: Chapter): PageInfo {
   const { work } = chapter
-  return buildPageMetadata({ ...work.target, chapter: chapter.slug }, pageLang, {
+  return {
+    target: chapter.target,
     title: `${chapter.title} · ${work.frontMatter.title}`,
     description: work.frontMatter.description,
     body: chapter.content,
     date: String(work.frontMatter.date),
     contentLang: chapter.lang,
     languages: chapter.nativeLanguages,
-  })
+  }
+}
+
+export function buildEntryMetadata(entry: Entry, pageLang: Locale): Metadata {
+  const { target, ...page } = entryPage(entry)
+  return buildPageMetadata(target, pageLang, page)
+}
+
+export function buildChapterMetadata(chapter: Chapter, pageLang: Locale): Metadata {
+  const { target, ...page } = chapterPage(chapter)
+  return buildPageMetadata(target, pageLang, page)
 }

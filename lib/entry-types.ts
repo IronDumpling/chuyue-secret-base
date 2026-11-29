@@ -4,7 +4,7 @@
 import type { Locale } from './i18n/config'
 import type { BlogCategory, BlogGroup, PortfolioCategory, PortfolioGroup, Section } from './taxonomy'
 import type { Link, Version } from './frontmatter'
-import type { ShareTarget } from './share-paths'
+import type { PageTarget } from './share-paths'
 import type { ProjectContext } from './portfolio-utils'
 
 // Re-exported so pages can take the frontmatter types from one place.
@@ -50,7 +50,7 @@ export interface Entry<S extends Section = Section> {
   content: string
   lang: Locale // language the text is in
   isFallback: boolean // true when it is not the language the page asked for
-  target: ShareTarget // section, category and slug: everything a URL is built from
+  target: PageTarget // section, category and slug: everything a URL is built from
   nativeLanguages: Locale[] // languages this entry is really written in
   chapters: ChapterRef[] // a Work's chapters in order; [] for a single-file entry
 }
@@ -60,6 +60,7 @@ export interface ChapterRef {
   slug: string // file name without the language, e.g. '01'; the URL segment after the Work
   title: string
   label: string // tab text; defaults to the slug
+  target: PageTarget // the Work's target plus this chapter
   lang: Locale // language the chapter is in
   nativeLanguages: Locale[]
 }
