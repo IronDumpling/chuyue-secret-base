@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { MotionGlobalConfig } from 'motion'
 import { renderWithMotion } from '@/test/motion'
 import { LocaleProvider } from '@/components/shared/LocaleProvider'
@@ -85,8 +85,10 @@ describe('TocFloating dial', () => {
     await click(en.readAloud.menu)
     expect(screen.getByLabelText(en.toc.open)).toBeTruthy()
 
+    // A leaving layer sets pointer-events, which Motion resolves a frame later even with
+    // animations skipped, so the dial goes on the next frame rather than within the click.
     await click(en.readAloud.closeMenu)
-    expect(screen.queryByLabelText(en.toc.open)).toBeNull()
+    await waitFor(() => expect(screen.queryByLabelText(en.toc.open)).toBeNull(), { timeout: 200 })
 
     // Real springs, so the exit is still under way when the menu is opened again.
     MotionGlobalConfig.skipAnimations = false
@@ -95,6 +97,27 @@ describe('TocFloating dial', () => {
     await click(en.readAloud.menu)
     expect(screen.getByLabelText(en.toc.open)).toBeTruthy()
     expect(screen.getAllByLabelText(en.toc.open)).toHaveLength(1)
+  })
+})
+
+describe('TocFloating dial exit', () => {
+  it('a folding dial lets taps through its veil and items while it leaves', async () => {
+    MotionGlobalConfig.skipAnimations = false
+    renderFloating()
+    await click(en.readAloud.menu)
+    // Let the dial finish rising, so the fold starts from rest.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 800))
+    })
+    await click(en.readAloud.closeMenu)
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 60))
+    })
+    // Partway out: the veil covers the whole screen, so it must not swallow the next tap.
+    const veil = document.querySelector<HTMLElement>('.fixed.inset-0.-z-10')
+    expect(veil).not.toBeNull()
+    expect(veil!.style.pointerEvents).toBe('none')
+    expect(screen.getByLabelText(en.toc.open).style.pointerEvents).toBe('none')
   })
 })
 
@@ -111,7 +134,7 @@ describe('TocFloating tablet panel', () => {
     expect(screen.getByRole('navigation', { name: en.toc.title })).toBeTruthy()
 
     await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }))
-    expect(screen.queryByRole('navigation', { name: en.toc.title })).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: en.toc.title })).toBeNull(), { timeout: 200 })
   })
 
   it('crossing `md` while open mounts the panel at rest', async () => {

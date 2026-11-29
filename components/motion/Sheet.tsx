@@ -71,7 +71,8 @@ export function Sheet({ open, onClose, dragFrom, scrollRef, panelProps, panelRef
 
   return createPortal(
     // A sheet that mounts already open (its caller's layout just crossed a breakpoint) appears
-    // at rest; opening one that is already there still slides it up.
+    // at rest; opening one that is already there still slides it up. While it leaves, neither
+    // the dimmed page nor the panel takes clicks, so the next tap reaches the page underneath.
     <AnimatePresence initial={false}>
       {open && (
         <m.div
@@ -81,7 +82,7 @@ export function Sheet({ open, onClose, dragFrom, scrollRef, panelProps, panelRef
           className="fixed inset-0 z-50"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          exit={{ opacity: 0, pointerEvents: 'none' }}
           onClick={onClose}
         >
           <m.div className="h-full w-full bg-gray-900/35" style={{ opacity: dimming }} />
@@ -93,7 +94,7 @@ export function Sheet({ open, onClose, dragFrom, scrollRef, panelProps, panelRef
           className="fixed inset-x-0 bottom-0 z-50"
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
-          exit={{ y: '100%' }}
+          exit={{ y: '100%', pointerEvents: 'none' }}
         >
           {/* The finger's offset sits on its own layer: the panel is a plain element, so the
               caller's props reach it as they are, typed as for any div. */}

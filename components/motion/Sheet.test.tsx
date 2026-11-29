@@ -140,7 +140,10 @@ describe('Sheet', () => {
     )
     const { rerender } = renderWithMotion(ui(false))
     await act(async () => rerender(ui(true)))
-    expect(slider().style.transform).toBe('translateY(100%)')
+    // A busy machine can let a frame of the ten-second slide run before this looks, so the
+    // sheet is anywhere in its first percent from the bottom.
+    const offset = parseFloat(/translateY\(([\d.]+)%\)/.exec(slider().style.transform)?.[1] ?? 'NaN')
+    expect(offset).toBeGreaterThan(99)
   })
 
   it('mounting already open (a resize across a breakpoint) shows it at rest, with no entrance', async () => {
@@ -154,5 +157,24 @@ describe('Sheet', () => {
     })
     expect(slider().style.transform).toBe('none')
     expect(screen.getByTestId('sheet-backdrop').style.opacity).toBe('1')
+  })
+
+  it('a closing sheet lets taps through to the page while it leaves', async () => {
+    playAnimations()
+    const ui = (open: boolean) => (
+      <Animated seconds={0.3}>
+        <Harness open={open} onClose={() => {}} />
+      </Animated>
+    )
+    const { rerender } = renderWithMotion(ui(true))
+    await waitFor(() => expect(slider().style.transform).toBe('none'), { timeout: 1000 })
+
+    await act(async () => rerender(ui(false)))
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 60))
+    })
+    // Partway out, neither the dimmed page nor the panel takes the next tap.
+    expect(screen.getByTestId('sheet-backdrop').style.pointerEvents).toBe('none')
+    expect(slider().style.pointerEvents).toBe('none')
   })
 })

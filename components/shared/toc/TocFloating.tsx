@@ -188,7 +188,8 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
     >
       {/* Tablets: a sidebar below the header; the article moves right to make room. */}
       {/* It exists only from `md`, and `initial={false}` lets a resize across it mount or drop
-          the panel as it stands, with no slide; opening it from the dial still slides it in. */}
+          the panel as it stands, with no slide; opening it from the dial still slides it in.
+          Sliding out, it takes no clicks, so a tap on the article beside it is not lost. */}
       {wide && (
         <AnimatePresence initial={false}>
           {open && hasToc && (
@@ -198,7 +199,7 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
               className="fixed bottom-0 left-0 top-20 flex w-72 flex-col border-r border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
+              exit={{ x: '-100%', pointerEvents: 'none' }}
             >
               <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
                 <span className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.title}</span>
@@ -282,14 +283,15 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
       <AnimatePresence>
         {showButton && dialOpen && (
           <>
-            {/* A faint veil: tapping anywhere else folds the menu. */}
+            {/* A faint veil: tapping anywhere else folds the menu. Leaving, it covers the whole
+                screen for the length of its fade, so it takes no clicks then (nor do the items). */}
             <m.div
               key="veil"
               aria-hidden
               className="fixed inset-0 -z-10 bg-black/10 dark:bg-black/30"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              exit={{ opacity: 0, pointerEvents: 'none' }}
               onClick={() => setDialOpen(false)}
             />
             {/* Rises from the main button: contents nearest the thumb, then play, then back to
@@ -333,6 +335,7 @@ export default function TocFloating({ tree, activeId, onNavigate, labels }: TocF
                       opacity: 0,
                       y: 8,
                       scale: 0.8,
+                      pointerEvents: 'none',
                       transition: { delay: 0 },
                     }}
                   >

@@ -232,6 +232,7 @@ export default function TocSidebar({ tree, activeId, onNavigate, labels }: TocSi
               />
             ))}
           </div>
+          {/* The card takes no clicks while it fades out, so the next tap reaches the page. */}
           <AnimatePresence>
             {peekOpen && (
               <div key="peek" className="absolute right-full top-0 z-30 pr-2">
@@ -240,7 +241,7 @@ export default function TocSidebar({ tree, activeId, onNavigate, labels }: TocSi
                   style={{ width: peekWidth }}
                   initial={{ opacity: 0, x: -6 }}
                   animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0 }}
+                  exit={{ opacity: 0, pointerEvents: 'none' }}
                 >
                   <div ref={scrollRef} className="max-h-[calc(100vh-10rem)] overflow-y-auto overscroll-contain p-2">
                     <TocTree

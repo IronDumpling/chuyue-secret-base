@@ -137,7 +137,7 @@ export default function AnchoredLayer({
           layer closes, so a click during the fade reaches the page. */}
       {open && <div className="fixed inset-0 z-30" onClick={() => close.current()} />}
       {/* Mounting already open means a resize just crossed `md` with the layer up; it appears at
-          rest instead of playing its entrance again. */}
+          rest instead of playing its entrance again. Fading out, it takes no clicks either. */}
       <AnimatePresence initial={false}>
         {open && (
           <m.div
@@ -148,7 +148,7 @@ export default function AnchoredLayer({
             {...naming}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
+            exit={{ opacity: 0, y: 4, pointerEvents: 'none' }}
             className="absolute z-40 rounded-2xl border border-gray-200 bg-white p-4 shadow-xl dark:border-gray-800 dark:bg-gray-900"
             style={{ top: position.top, left: position.left, width }}
           >
