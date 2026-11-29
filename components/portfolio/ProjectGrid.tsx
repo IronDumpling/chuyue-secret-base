@@ -65,7 +65,7 @@ export default function ProjectGrid({ projects }: ProjectGridProps) {
 
       <SwapFade swapKey={selectionKey(selection)}>
       {visible.length > 0 ? (
-        // Keyed by the selection so a new choice replays the fade-in.
+        // Keyed by the selection, so after a new choice the projects rise in again, one after another.
         <div key={selectionKey(selection)} className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((project, index) => (
             <m.div

@@ -46,12 +46,14 @@ export default function RatingExplorer({ scale, categoryName, postScore, autoFoc
 
   // Ease the thumb from where it is onto `target` with a spring (a native thumb cannot
   // CSS-transition). The imperative animate does not read MotionConfig, so reduced motion is
-  // checked here and jumps straight to the target.
+  // checked here and jumps straight to the target. The spring overshoots a little, which past
+  // either end of the scale would push the bar beyond its track (and away from the thumb, which
+  // the input keeps within 1 to 10), so the glide stops at the input's ends.
   const glideTo = (target: number) => {
     glide.current?.stop()
     const start = positionRef.current
     if (start === target || prefersReducedMotion()) return moveTo(target)
-    glide.current = animate(start, target, { ...SPRINGS.snappy, onUpdate: moveTo })
+    glide.current = animate(start, target, { ...SPRINGS.snappy, onUpdate: v => moveTo(Math.min(10, Math.max(1, v))) })
   }
 
   // Snap to the nearest score when a drag ends, wherever the pointer is released.

@@ -61,7 +61,7 @@ export default function BlogList({ posts, ratingScales, showFilters = true }: Bl
   let row = 0
   const feed =
     visible.length > 0 ? (
-      // Keyed by the selection so a new choice replays the fade-in.
+      // Keyed by the selection, so after a new choice the posts rise in again, one after another.
       <div key={selectionKey(selection)}>
         {months.map(month => (
           <section key={month.key} aria-label={month.label} className="mt-8 first:mt-0">
