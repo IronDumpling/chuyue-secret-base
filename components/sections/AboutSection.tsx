@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { SkillsAccordion } from '@/components/sections/SkillsSection'
 import RotatingImage from '@/components/shared/RotatingImage'
 import { useState } from 'react'
+import { m } from 'motion/react'
 import ImageLightbox from '@/components/shared/ImageLightbox'
 import { format } from '@/lib/i18n/format'
 import { useLocalePath, useT } from '@/components/shared/LocaleProvider'
@@ -44,7 +45,6 @@ export default function AboutSection({ identity, direction, onIdentityChange }: 
   const images: string[] = aboutImages[identity]
   const text = t.about.identities[identity]
   const socialLinks = socialLinksByIdentity[identity]
-  const slideClass = direction === 'left' ? 'slide-in-left-soft' : 'slide-in-right-soft'
   const showResume = identity === 'engineer'
   const viewPhotosLabel = format(t.about.viewPhotos, { n: images.length })
 
@@ -62,8 +62,13 @@ export default function AboutSection({ identity, direction, onIdentityChange }: 
           <h2 className="section-title">{t.about.heading}</h2>
           <IdentitySwitcher currentIdentity={identity} onIdentityChange={onIdentityChange} />
 
-          {/* Keyed by identity: the card is a new element on every switch, so the slide plays each time (the direction class alone repeats). */}
-          <div key={identity} className={`identity-card-surface ${slideClass}`}>
+          {/* Keyed by identity: the card is a new element on every switch, so the slide plays each time. */}
+          <m.div
+            key={identity}
+            className="identity-card-surface"
+            initial={{ opacity: 0, x: direction === 'left' ? 32 : -32 }}
+            animate={{ opacity: 1, x: 0 }}
+          >
             <div className="identity-card-bg-glow" aria-hidden="true" />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 p-8 md:p-12 relative">
@@ -176,7 +181,7 @@ export default function AboutSection({ identity, direction, onIdentityChange }: 
                 </div>
               </div>
             </div>
-          </div>
+          </m.div>
         </div>
       </div>
     </section>

@@ -318,28 +318,6 @@
   }
 }
 
-@keyframes slideInLeftSoft {
-  from {
-    opacity: 0;
-    transform: translateX(32px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes slideInRightSoft {
-  from {
-    opacity: 0;
-    transform: translateX(-32px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 /* Prose styles for MDX content */
 @layer components {
   /* The rating scale's slider: a transparent native range over a drawn track, so keyboard and
@@ -587,14 +565,6 @@
   
   .prose img {
     @apply rounded-lg my-4;
-  }
-
-  .slide-in-left-soft {
-    animation: slideInLeftSoft var(--dur-slow) var(--ease-ios);
-  }
-
-  .slide-in-right-soft {
-    animation: slideInRightSoft var(--dur-slow) var(--ease-ios);
   }
 }
 

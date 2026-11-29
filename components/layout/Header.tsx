@@ -9,6 +9,8 @@ import { scrollToSection } from '@/lib/smooth-scroll'
 import { splitLocale } from '@/lib/i18n/paths'
 import { useLocalePath, useT } from '@/components/shared/LocaleProvider'
 import { useBreakpoint } from '@/lib/useBreakpoint'
+import { m } from 'motion/react'
+import { useResizing } from '@/lib/motion/useResizing'
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -19,6 +21,7 @@ export default function Header() {
   const t = useT()
   const lp = useLocalePath()
   const wide = useBreakpoint('md')
+  const resizing = useResizing()
   const headerRef = useRef<HTMLElement>(null)
 
   // Widening past the mobile layout hides the menu button; close the menu with it so it does not
@@ -179,16 +182,19 @@ export default function Header() {
               aria-expanded={isMenuOpen}
               aria-controls="mobile-nav"
             >
-              {/* Three bars that fold into a cross: the outer two slide to the middle and turn, the middle one fades. */}
+              {/* Three bars that fold into a cross: the outer two slide to the middle and turn, the middle one fades.
+                  Every bar sits at the middle (11px); the outer two start 5px above and below it. */}
               <span className="relative block h-6 w-6">
                 {[
-                  isMenuOpen ? 'top-1/2 -translate-y-1/2 rotate-45' : 'top-[6px] rotate-0',
-                  isMenuOpen ? 'top-1/2 -translate-y-1/2 scale-x-0 opacity-0' : 'top-[11px] opacity-100',
-                  isMenuOpen ? 'top-1/2 -translate-y-1/2 -rotate-45' : 'top-[16px] rotate-0',
-                ].map((pos, i) => (
-                  <span
+                  isMenuOpen ? { y: 0, rotate: 45 } : { y: -5, rotate: 0 },
+                  isMenuOpen ? { y: 0, scaleX: 0, opacity: 0 } : { y: 0, scaleX: 1, opacity: 1 },
+                  isMenuOpen ? { y: 0, rotate: -45 } : { y: 5, rotate: 0 },
+                ].map((pose, i) => (
+                  <m.span
                     key={i}
-                    className={`absolute left-[3px] h-0.5 w-[18px] rounded-full bg-current motion-safe:transition-all motion-safe:duration-base motion-safe:ease-ios ${pos}`}
+                    className="absolute left-[3px] top-[11px] h-0.5 w-[18px] rounded-full bg-current"
+                    initial={false}
+                    animate={pose}
                   />
                 ))}
               </span>
@@ -197,13 +203,20 @@ export default function Header() {
         </div>
 
         {/* Mobile Navigation */}
-        <div
+        {/* Closed, the menu is hidden (so its links leave the tab order) and takes no clicks, including
+            while it is still closing. Crossing the md breakpoint switches the menu without animating it. */}
+        <m.div
           id="mobile-nav"
-          className={`grid md:hidden motion-safe:transition-[grid-template-rows,opacity,visibility] motion-safe:duration-slow motion-safe:ease-ios ${
-            isMenuOpen ? 'grid-rows-[1fr] opacity-100 visible' : 'grid-rows-[0fr] opacity-0 invisible'
-          }`}
+          className="md:hidden overflow-hidden"
+          initial={false}
+          animate={
+            isMenuOpen
+              ? { height: 'auto', opacity: 1, visibility: 'visible', pointerEvents: 'auto' }
+              : { height: 0, opacity: 0, pointerEvents: 'none', transitionEnd: { visibility: 'hidden' } }
+          }
+          transition={resizing ? { type: false } : undefined}
         >
-          <div className="overflow-hidden">
+          <div>
             <div className="flex flex-col space-y-2 py-4 border-t border-gray-200 dark:border-gray-800">
               {navLinks.map((link) => {
                 let isActive = false
@@ -250,7 +263,7 @@ export default function Header() {
               })}
             </div>
           </div>
-        </div>
+        </m.div>
       </nav>
     </header>
   )
