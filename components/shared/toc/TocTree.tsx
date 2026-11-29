@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ancestorIds, defaultExpanded, type TocNode } from '@/lib/toc'
 import type { Dictionary } from '@/lib/i18n/dictionaries/en'
+import { m } from 'motion/react'
+import { SPRINGS } from '@/lib/motion/springs'
 import { useSlidingIndicator } from '@/components/shared/filter/useSlidingIndicator'
 
 interface TocTreeProps {
@@ -136,12 +138,12 @@ export default function TocTree({ tree, activeId, onNavigate, labels, dense = tr
 
   return (
     <div ref={indicator.containerRef} className="relative">
-      <span
+      <m.span
         aria-hidden
-        style={indicator.style}
-        className={`${highlight} ${
-          indicator.animate ? 'motion-safe:transition-[transform,height] motion-safe:duration-300 motion-safe:ease-out' : ''
-        }`}
+        initial={false}
+        animate={indicator.target ?? { opacity: 0 }}
+        transition={indicator.animate ? SPRINGS.snappy : { type: false }}
+        className={highlight}
       />
       {renderList(tree, false)}
     </div>

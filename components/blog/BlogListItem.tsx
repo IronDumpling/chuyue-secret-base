@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import type { CSSProperties } from 'react'
+import { m } from 'motion/react'
 import type { BlogPost } from '@/lib/entry-types'
 import type { RatingScale } from '@/lib/ratings'
 import { getCategoryDisplayName, getCategoryPath, getExcerpt, hasRating } from '@/lib/blog-utils'
@@ -10,12 +10,13 @@ import RatingBadge from '@/components/blog/rating/RatingBadge'
 import { hasScore } from '@/lib/rating-meter'
 import RotatingImage from '@/components/shared/RotatingImage'
 import { useLocale, useLocalePath } from '@/components/shared/LocaleProvider'
+import { SPRINGS } from '@/lib/motion/springs'
 
 interface BlogListItemProps {
   post: BlogPost
   scale?: RatingScale // the post category's rating scale, for reviews
-  className?: string
-  style?: CSSProperties
+  // Seconds before the row comes in, so a new list arrives one row after another.
+  delay?: number
 }
 
 // One post in the blog list: category, title, a two-line summary and a line of facts on the
@@ -23,7 +24,7 @@ interface BlogListItemProps {
 // the rating is a button raised above that overlay, so it opens the rating scale instead of the
 // post, and is not a nested link. The divider
 // sits on the outer element so it stays straight while the row inside has rounded corners.
-export default function BlogListItem({ post, scale, className = '', style }: BlogListItemProps) {
+export default function BlogListItem({ post, scale, delay = 0 }: BlogListItemProps) {
   const locale = useLocale()
   const lp = useLocalePath()
   const { frontMatter } = post
@@ -33,9 +34,11 @@ export default function BlogListItem({ post, scale, className = '', style }: Blo
   const score = hasRating(frontMatter.group) ? frontMatter.rating : undefined
 
   return (
-    <div
-      style={style}
-      className={`border-t border-gray-200 first:border-t-0 dark:border-gray-800 ${className}`}
+    <m.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...SPRINGS.snappy, delay }}
+      className="border-t border-gray-200 first:border-t-0 dark:border-gray-800"
     >
       <article className="group relative -mx-3 flex gap-4 rounded-lg px-3 py-5 transition-colors duration-200 hover:bg-gray-50 dark:hover:bg-gray-800/50 sm:gap-6">
         <div className="min-w-0 flex-1">
@@ -83,6 +86,6 @@ export default function BlogListItem({ post, scale, className = '', style }: Blo
           />
         </div>
       </article>
-    </div>
+    </m.div>
   )
 }

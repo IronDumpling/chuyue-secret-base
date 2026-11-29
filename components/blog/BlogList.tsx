@@ -15,7 +15,7 @@ import {
   selectionKey,
 } from '@/lib/filter-model'
 import SwapFade from '@/components/shared/SwapFade'
-import { staggerDelay } from '@/lib/motion/stagger'
+import { staggerDelayS } from '@/lib/motion/springs'
 import { useLocale, useT } from '@/components/shared/LocaleProvider'
 import { format } from '@/lib/i18n/format'
 import type { BlogCategory, BlogGroup } from '@/lib/taxonomy'
@@ -75,8 +75,7 @@ export default function BlogList({ posts, ratingScales, showFilters = true }: Bl
                   key={`${post.frontMatter.category}-${post.slug}`}
                   post={post}
                   scale={ratingScales[post.frontMatter.category as ReviewCategory]}
-                  className="motion-safe:animate-feed-in"
-                  style={{ animationDelay: staggerDelay(row++) }}
+                  delay={staggerDelayS(row++)}
                 />
               ))}
             </div>

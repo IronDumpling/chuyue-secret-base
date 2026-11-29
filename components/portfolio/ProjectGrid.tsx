@@ -13,7 +13,8 @@ import {
   selectionKey,
 } from '@/lib/filter-model'
 import SwapFade from '@/components/shared/SwapFade'
-import { staggerDelay } from '@/lib/motion/stagger'
+import { m } from 'motion/react'
+import { SPRINGS, staggerDelayS } from '@/lib/motion/springs'
 import { useLocale, useT } from '@/components/shared/LocaleProvider'
 import { format } from '@/lib/i18n/format'
 import type { PortfolioCategory, PortfolioGroup } from '@/lib/taxonomy'
@@ -67,13 +68,14 @@ export default function ProjectGrid({ projects }: ProjectGridProps) {
         // Keyed by the selection so a new choice replays the fade-in.
         <div key={selectionKey(selection)} className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((project, index) => (
-            <div
+            <m.div
               key={`${project.frontMatter.category}-${project.slug}`}
-              className="motion-safe:animate-feed-in"
-              style={{ animationDelay: staggerDelay(index) }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...SPRINGS.snappy, delay: staggerDelayS(index) }}
             >
               <ProjectCard project={project} />
-            </div>
+            </m.div>
           ))}
         </div>
       ) : (

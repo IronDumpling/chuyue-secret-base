@@ -2,6 +2,8 @@
 
 import { useRef } from 'react'
 import { ALL, type FilterGroup, type Selection } from '@/lib/filter-model'
+import { m } from 'motion/react'
+import { SPRINGS } from '@/lib/motion/springs'
 import { useSlidingIndicator } from './useSlidingIndicator'
 import type { FilterLabels } from './CategoryFilter'
 
@@ -61,12 +63,12 @@ export default function TopBarFilter({ model, selection, onChange, labels, class
             <span className="ml-1.5 text-xs tabular-nums opacity-60">{g.count}</span>
           </button>
         ))}
-        <span
+        <m.span
           aria-hidden
-          style={firstRow.style}
-          className={`pointer-events-none absolute -bottom-px left-0 h-0.5 rounded-full bg-primary-600 dark:bg-primary-400 ${
-            firstRow.animate ? 'motion-safe:transition-[transform,width] motion-safe:duration-300 motion-safe:ease-out' : ''
-          }`}
+          initial={false}
+          animate={firstRow.target ?? { opacity: 0 }}
+          transition={firstRow.animate ? SPRINGS.snappy : { type: false }}
+          className="pointer-events-none absolute -bottom-px left-0 h-0.5 rounded-full bg-primary-600 dark:bg-primary-400"
         />
       </div>
 
@@ -103,7 +105,13 @@ function SecondRow({
   const wholeGroup = selection.group === group.id && selection.category === null
   return (
     // Replays the fade when the visitor moves from one group to another.
-    <div key={group.id} className="flex flex-wrap gap-2 pt-3 motion-safe:animate-fade-slide">
+    <m.div
+      key={group.id}
+      initial={{ opacity: 0, x: -6 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={SPRINGS.snappy}
+      className="flex flex-wrap gap-2 pt-3"
+    >
       <button
         type="button"
         tabIndex={focusable ? 0 : -1}
@@ -129,6 +137,6 @@ function SecondRow({
           </button>
         )
       })}
-    </div>
+    </m.div>
   )
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { ALL, type FilterGroup, type Selection } from '@/lib/filter-model'
+import { m } from 'motion/react'
+import { SPRINGS } from '@/lib/motion/springs'
 import type { FilterLabels } from './CategoryFilter'
 
 interface SelectFilterProps {
@@ -131,9 +133,12 @@ export default function SelectFilter({ model, selection, onChange, labels, class
             <div className="overflow-hidden">
               {shown && (
                 // Replays the fade when the visitor moves from one group to another.
-                <div
+                <m.div
                   key={shown.id}
-                  className="flex flex-wrap gap-2 border-t border-gray-200 pb-4 pt-3 dark:border-gray-800 motion-safe:animate-fade-slide"
+                  initial={{ opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={SPRINGS.snappy}
+                  className="flex flex-wrap gap-2 border-t border-gray-200 pb-4 pt-3 dark:border-gray-800"
                 >
                   <button
                     type="button"
@@ -160,7 +165,7 @@ export default function SelectFilter({ model, selection, onChange, labels, class
                       </button>
                     )
                   })}
-                </div>
+                </m.div>
               )}
             </div>
           </div>
