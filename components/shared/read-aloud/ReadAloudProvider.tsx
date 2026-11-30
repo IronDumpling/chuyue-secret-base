@@ -13,6 +13,12 @@ const RATES = [1, 1.25, 1.5, 2]
 const MANUAL_SCROLL_HOLD_MS = 4000
 const VOICE_WAIT_MS = 2000
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
+// Coming back to the page, a block further than this many screens away is jumped to, not glided to.
+const RETURN_GLIDE_SCREENS = 1.5
+
+// Where the window has to be for this block to sit at its scroll margin.
+const blockTop = (el: HTMLElement) =>
+  el.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0)
 
 interface ReadAloudProviderProps {
   // The language the text is written in (not the page's UI language).
@@ -47,6 +53,9 @@ export default function ReadAloudProvider({ lang, title, hasToc, children }: Rea
   const lastBlock = useRef(-1)
   const highlighted = useRef<HTMLElement | null>(null)
   const stopGlide = useRef<() => void>(() => {})
+  const gliding = useRef(false)
+  // The page owes the reader a move to the current block once it is visible again.
+  const owedScroll = useRef(false)
 
   const updateStatus = (next: ReadStatus) => {
     statusRef.current = next
@@ -218,6 +227,58 @@ export default function ReadAloudProvider({ lang, title, hasToc, children }: Rea
     stopGlide.current()
   }, [])
 
+  const glideToBlock = (el: HTMLElement) => {
+    stopGlide.current()
+    gliding.current = true
+    const stop = glideTo(blockTop(el), () => {
+      gliding.current = false
+    })
+    stopGlide.current = () => {
+      stop()
+      gliding.current = false
+    }
+  }
+
+  // While the page is hidden nothing scrolls: animation frames do not run then, so a glide would
+  // only snap to its end on return. Coming back settles the player and the page once.
+  useEffect(() => {
+    if (!active) return
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (gliding.current) {
+          stopGlide.current()
+          owedScroll.current = true
+        }
+        return
+      }
+      const synth = window.speechSynthesis
+      // Mobile browsers stop the speech of a page in the background, often without an error worth
+      // reporting; show it as paused rather than playing in silence. Play picks up at this sentence.
+      if (statusRef.current === 'playing' && (synth.paused || (!synth.speaking && !synth.pending))) {
+        stopSpeech()
+        updateStatus('paused')
+      }
+      if (!owedScroll.current) return
+      owedScroll.current = false
+      const el = highlighted.current
+      if (!el || performance.now() < holdUntil.current) return
+      const top = blockTop(el)
+      if (Math.abs(top - window.scrollY) <= window.innerHeight * RETURN_GLIDE_SCREENS) return glideToBlock(el)
+      // Far away: gliding across many screens is dizzying. Arrive at once and let the highlight
+      // fade in there, so the eye finds the place.
+      stopGlide.current()
+      el.removeAttribute('data-reading')
+      window.scrollTo({ top, behavior: 'instant' })
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (highlighted.current === el) el.setAttribute('data-reading', '')
+        })
+      )
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [active])
+
   // A reader scrolling by hand takes over the page for a few seconds.
   useEffect(() => {
     if (!active) return
@@ -260,10 +321,9 @@ export default function ReadAloudProvider({ lang, title, hasToc, children }: Rea
     lastBlock.current = sentence.block
     const shouldScroll = mode === 'force' || (mode === 'follow' && changed && performance.now() >= holdUntil.current)
     if (shouldScroll) {
-      stopGlide.current()
       // glideTo handles reduced motion itself (it jumps).
-      const margin = parseFloat(getComputedStyle(block.el).scrollMarginTop) || 0
-      stopGlide.current = glideTo(block.el.getBoundingClientRect().top + window.scrollY - margin)
+      if (document.hidden) owedScroll.current = true
+      else glideToBlock(block.el)
     }
   }, [active, status, index])
 
