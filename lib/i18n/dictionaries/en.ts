@@ -36,8 +36,7 @@ export const en = {
   },
   home: {
     greeting: 'Hi, I am',
-    question: 'Who am I?',
-    scrollDown: 'Scroll down',
+    scrollDown: 'Get to know me',
   },
   about: {
     heading: 'I am...',

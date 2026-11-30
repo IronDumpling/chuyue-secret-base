@@ -34,8 +34,7 @@ export const zh: Dictionary = {
   },
   home: {
     greeting: '你好，我是',
-    question: '我是谁？',
-    scrollDown: '向下滚动',
+    scrollDown: '认识一下我',
   },
   about: {
     heading: '我是……',
