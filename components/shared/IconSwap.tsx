@@ -1,4 +1,7 @@
+'use client'
+
 import type { ReactNode } from 'react'
+import { m } from 'motion/react'
 
 // Two icons stacked in one box; `showB` cross-fades between them with a small turn and scale, the
 // way the contents button already swaps its dots for a cross. Size the box with `className`.
@@ -13,16 +16,27 @@ export default function IconSwap({
   showB: boolean
   className?: string
 }) {
-  const layer =
-    'absolute inset-0 flex items-center justify-center motion-safe:transition-[transform,opacity] motion-safe:duration-base motion-safe:ease-ios'
+  const layer = 'absolute inset-0 flex items-center justify-center'
+  const rest = { rotate: 0, scale: 1, opacity: 1 }
+  // `initial={false}` keeps the first paint still: ThemeToggle renders before it knows the theme.
   return (
     <span className={`relative inline-block ${className}`}>
-      <span aria-hidden={showB} className={`${layer} ${showB ? 'rotate-90 scale-50 opacity-0' : 'opacity-100'}`}>
+      <m.span
+        aria-hidden={showB}
+        initial={false}
+        animate={showB ? { rotate: 90, scale: 0.5, opacity: 0 } : rest}
+        className={layer}
+      >
         {a}
-      </span>
-      <span aria-hidden={!showB} className={`${layer} ${showB ? 'opacity-100' : '-rotate-90 scale-50 opacity-0'}`}>
+      </m.span>
+      <m.span
+        aria-hidden={!showB}
+        initial={false}
+        animate={showB ? rest : { rotate: -90, scale: 0.5, opacity: 0 }}
+        className={layer}
+      >
         {b}
-      </span>
+      </m.span>
     </span>
   )
 }

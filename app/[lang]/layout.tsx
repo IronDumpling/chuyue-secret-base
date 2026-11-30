@@ -4,6 +4,7 @@ import Header from '@/components/layout/Header'
 import Footer from '@/components/layout/Footer'
 import ResizeGuard from '@/components/shared/ResizeGuard'
 import { LocaleProvider } from '@/components/shared/LocaleProvider'
+import { MotionProvider } from '@/components/motion/MotionProvider'
 import { LOCALES, isLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n'
 import { localePath } from '@/lib/i18n/paths'
@@ -62,12 +63,14 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <LocaleProvider locale={params.lang} dictionary={getDictionary(params.lang)}>
-          <ResizeGuard />
-          <Header />
-          <main className="pt-16 md:pt-20">
-            {children}
-          </main>
-          <Footer locale={params.lang} />
+          <MotionProvider>
+            <ResizeGuard />
+            <Header />
+            <main className="pt-16 md:pt-20">
+              {children}
+            </main>
+            <Footer locale={params.lang} />
+          </MotionProvider>
         </LocaleProvider>
       </body>
     </html>

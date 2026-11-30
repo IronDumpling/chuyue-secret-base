@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence, m } from 'motion/react'
 import { placePopover } from '@/lib/rating-meter'
-import { usePresence, readDuration } from '@/lib/motion/usePresence'
-import { lockScroll } from '@/lib/scroll-lock'
+import { Sheet } from '@/components/motion/Sheet'
 import { useBreakpoint } from '@/lib/useBreakpoint'
 import { useIsomorphicLayoutEffect } from '@/lib/useIsomorphicLayoutEffect'
 
@@ -19,14 +19,13 @@ interface AnchoredLayerProps {
   children: ReactNode
 }
 
-const SWIPE_CLOSE_PX = 60
 const FOCUSABLE = 'a[href], input, select, textarea, button:not([disabled]):not(.invisible), [tabindex]:not([tabindex="-1"])'
 
 // What opens from a button and sits over the page: an anchored popover from `md`, a bottom sheet
-// below it. It owns placement, the enter/leave transition, Escape, the scroll lock under the
-// sheet, keeping Tab inside the sheet, swiping the sheet away, and handing focus back to the
-// button once it is gone. The caller renders the button and decides which control inside the
-// content takes focus first (autoFocus).
+// below it (the shared Sheet, which also brings the scroll lock and swiping it away). It owns
+// placement, the popover's enter/leave transition, Escape, keeping Tab inside the sheet, and
+// handing focus back to the button once it is gone. The caller renders the button and decides
+// which control inside the content takes focus first (autoFocus).
 export default function AnchoredLayer({
   open,
   onClose,
@@ -39,11 +38,7 @@ export default function AnchoredLayer({
 }: AnchoredLayerProps) {
   const panel = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
-  const [drag, setDrag] = useState<{ dy: number } | null>(null)
   const desktop = useBreakpoint('md')
-  // The sheet and popover leave over --dur-slow / --dur-fast (the classes below); wait the same.
-  const { mounted, state } = usePresence(open, readDuration(desktop ? 'fast' : 'slow', desktop ? 150 : 350))
-  const visible = state === 'entered'
 
   // The latest onClose, so the listeners below need not re-subscribe when the caller re-renders.
   const close = useRef(onClose)
@@ -77,7 +72,7 @@ export default function AnchoredLayer({
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [open, desktop, mounted, width, anchorRef])
+  }, [open, desktop, width, anchorRef])
 
   useEffect(() => {
     if (!open) return
@@ -87,11 +82,6 @@ export default function AnchoredLayer({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open])
-
-  // The sheet covers the page, so the page must not scroll behind it. The popover does not.
-  useEffect(() => {
-    if (open && !desktop) return lockScroll()
-  }, [open, desktop])
 
   // Keep Tab inside the sheet: wrap between its first and last focusable element.
   const trapTab = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -109,97 +99,64 @@ export default function AnchoredLayer({
     }
   }
 
-  // Swipe down on the grab handle to close the sheet. Only the handle: the content may have its
-  // own drags (the rating slider). The start is kept in a ref, not state: a quick flick can
-  // deliver move and up before React re-renders with the new state.
-  const dragStart = useRef<number | null>(null)
-  const onHandleDown = (event: PointerEvent<HTMLDivElement>) => {
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    dragStart.current = event.clientY
-    setDrag({ dy: 0 })
-  }
-  const onHandleMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = dragStart.current
-    if (start !== null) setDrag({ dy: Math.max(0, event.clientY - start) })
-  }
-  const onHandleUp = (event: PointerEvent<HTMLDivElement>) => {
-    const start = dragStart.current
-    dragStart.current = null
-    setDrag(null)
-    if (start !== null && event.clientY - start > SWIPE_CLOSE_PX) close.current()
-  }
-  const onHandleCancel = () => {
-    dragStart.current = null
-    setDrag(null)
-  }
-
-  if (!mounted || typeof document === 'undefined') return null
-
   const naming = { 'aria-labelledby': labelledBy, 'aria-label': labelledBy ? undefined : label }
 
-  return createPortal(
-    desktop ? (
-      <>
-        {/* Transparent click-catcher: an outside click closes the popover. Both stay under the
-            fixed header (z-50), since the popover scrolls with the page. */}
-        <div className="fixed inset-0 z-30" onClick={() => close.current()} />
-        <div
-          ref={panel}
-          role="dialog"
-          aria-modal="false"
-          {...naming}
-          className={`absolute z-40 rounded-2xl border border-gray-200 bg-white p-4 shadow-xl transition-[opacity,transform] duration-fast ease-ios dark:border-gray-800 dark:bg-gray-900 ${
-            visible ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'
-          }`}
-          style={{ top: position.top, left: position.left, width }}
-        >
-          {children}
-        </div>
-      </>
-    ) : (
-      <div
-        data-testid="anchored-layer-backdrop"
-        className={`fixed inset-0 z-50 bg-gray-900/35 transition-opacity duration-slow ease-ios ${
-          visible ? 'opacity-100' : 'opacity-0'
-        }`}
-        onClick={() => close.current()}
+  if (!desktop) {
+    // Only the handle drags the sheet: the content may have its own drags (the rating slider).
+    return (
+      <Sheet
+        open={open}
+        onClose={() => close.current()}
+        dragFrom="handle"
+        panelRef={panel}
+        panelProps={{ role: 'dialog', 'aria-modal': true, ...naming, onKeyDown: trapTab }}
+        className="rounded-t-2xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] dark:bg-gray-900"
       >
-        <div
-          ref={panel}
-          role="dialog"
-          aria-modal="true"
-          {...naming}
-          onClick={event => event.stopPropagation()}
-          onKeyDown={trapTab}
-          className={`absolute inset-x-0 bottom-0 rounded-t-2xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-2.5 dark:bg-gray-900 ${
-            drag ? '' : 'transition-transform duration-slow ease-ios'
-          } ${visible ? '' : 'translate-y-full'}`}
-          style={drag ? { transform: `translateY(${drag.dy}px)` } : undefined}
+        {/* Swipe and backdrop tap don't reach screen-reader users; this does. */}
+        <button
+          type="button"
+          onClick={() => close.current()}
+          aria-label={closeLabel}
+          className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
         >
-          <div
-            className="-mx-5 -mt-2.5 mb-2 flex touch-none justify-center pb-2 pt-2.5"
-            onPointerDown={onHandleDown}
-            onPointerMove={onHandleMove}
-            onPointerUp={onHandleUp}
-            onPointerCancel={onHandleCancel}
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        {children}
+      </Sheet>
+    )
+  }
+
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <>
+      {/* Transparent click-catcher: an outside click closes the popover. Both stay under the
+          fixed header (z-50), since the popover scrolls with the page. It goes as soon as the
+          layer closes, so a click during the fade reaches the page. */}
+      {open && <div className="fixed inset-0 z-30" onClick={() => close.current()} />}
+      {/* Mounting already open means a resize just crossed `md` with the layer up; it appears at
+          rest instead of playing its entrance again. Fading out, it takes no clicks either. */}
+      <AnimatePresence initial={false}>
+        {open && (
+          <m.div
+            key="popover"
+            ref={panel}
+            role="dialog"
+            aria-modal="false"
+            {...naming}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4, pointerEvents: 'none' }}
+            className="absolute z-40 rounded-2xl border border-gray-200 bg-white p-4 shadow-xl dark:border-gray-800 dark:bg-gray-900"
+            style={{ top: position.top, left: position.left, width }}
           >
-            <span className="h-1 w-10 rounded-full bg-gray-300 dark:bg-gray-700" />
-          </div>
-          {/* Swipe and backdrop tap don't reach screen-reader users; this does. */}
-          <button
-            type="button"
-            onClick={() => close.current()}
-            aria-label={closeLabel}
-            className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-          >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-              <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-          {children}
-        </div>
-      </div>
-    ),
+            {children}
+          </m.div>
+        )}
+      </AnimatePresence>
+    </>,
     document.body
   )
 }

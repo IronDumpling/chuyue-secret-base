@@ -37,9 +37,6 @@ export default function HomeSection() {
                 {t.meta.siteName}
               </span>
             </h1>
-            <p className="text-lg md:text-xl text-gray-600 dark:text-gray-300 max-w-lg mx-auto lg:mx-0 font-light">
-              {t.home.question}
-            </p>
           </div>
         </div>
 

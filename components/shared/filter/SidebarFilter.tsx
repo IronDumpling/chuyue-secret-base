@@ -1,6 +1,8 @@
 'use client'
 
 import { ALL, type FilterGroup, type Selection } from '@/lib/filter-model'
+import { m } from 'motion/react'
+import { SPRINGS } from '@/lib/motion/springs'
 import { useSlidingIndicator } from './useSlidingIndicator'
 import type { FilterLabels } from './CategoryFilter'
 
@@ -35,10 +37,12 @@ export default function SidebarFilter({ model, selection, onChange, labels, clas
   return (
     <nav aria-label={labels.ariaLabel} className={`flex ${className}`}>
       <div ref={first.containerRef} className="relative flex w-32 shrink-0 flex-col gap-1 pr-3">
-        <span
+        <m.span
           aria-hidden
-          style={first.style}
-          className={`${highlight} ${first.animate ? 'motion-safe:transition-[transform,height] motion-safe:duration-300 motion-safe:ease-out' : ''}`}
+          initial={false}
+          animate={first.target ?? { opacity: 0 }}
+          transition={first.animate ? SPRINGS.snappy : { type: false }}
+          className={highlight}
         />
         <button
           type="button"
@@ -72,11 +76,19 @@ export default function SidebarFilter({ model, selection, onChange, labels, clas
       >
         {secondLevel && (
           // Keyed by group so moving between groups replays the fade.
-          <div key={secondLevel.id} className="flex flex-col gap-1 motion-safe:animate-fade-slide">
-            <span
+          <m.div
+            key={secondLevel.id}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={SPRINGS.snappy}
+            className="flex flex-col gap-1"
+          >
+            <m.span
               aria-hidden
-              style={second.style}
-              className={`${highlight} left-3 ${second.animate ? 'motion-safe:transition-[transform,height] motion-safe:duration-300 motion-safe:ease-out' : ''}`}
+              initial={false}
+              animate={second.target ?? { opacity: 0 }}
+              transition={second.animate ? SPRINGS.snappy : { type: false }}
+              className={`${highlight} left-3`}
             />
             <button
               type="button"
@@ -101,7 +113,7 @@ export default function SidebarFilter({ model, selection, onChange, labels, clas
                 <span className="ml-auto text-xs tabular-nums opacity-50">{category.count}</span>
               </button>
             ))}
-          </div>
+          </m.div>
         )}
       </div>
     </nav>

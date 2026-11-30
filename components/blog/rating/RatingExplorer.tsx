@@ -5,7 +5,9 @@ import { SCORES, type RatingScale, type Score } from '@/lib/ratings'
 import { useT } from '@/components/shared/LocaleProvider'
 import { format } from '@/lib/i18n/format'
 import { clampScore, keyStep } from '@/lib/rating-meter'
-import { prefersReducedMotion, readDuration } from '@/lib/motion/usePresence'
+import { animate } from 'motion/react'
+import { prefersReducedMotion } from '@/lib/motion/reduced-motion'
+import { SPRINGS } from '@/lib/motion/springs'
 import { CHIP_BG, FILL_BG } from './tones'
 
 interface RatingExplorerProps {
@@ -28,7 +30,7 @@ export default function RatingExplorer({ scale, categoryName, postScore, autoFoc
   // Where the thumb is, continuous; the score shown is the nearest whole one.
   const [position, setPosition] = useState<number>(postScore)
   const positionRef = useRef<number>(postScore)
-  const frame = useRef<number>()
+  const glide = useRef<{ stop: () => void }>()
   const value = clampScore(position)
   const input = useRef<HTMLInputElement>(null)
   const ownId = useId()
@@ -42,20 +44,16 @@ export default function RatingExplorer({ scale, categoryName, postScore, autoFoc
     setPosition(next)
   }
 
-  // Ease the thumb from where it is onto `target` (a native thumb cannot CSS-transition).
+  // Ease the thumb from where it is onto `target` with a spring (a native thumb cannot
+  // CSS-transition). The imperative animate does not read MotionConfig, so reduced motion is
+  // checked here and jumps straight to the target. The spring overshoots a little, which past
+  // either end of the scale would push the bar beyond its track (and away from the thumb, which
+  // the input keeps within 1 to 10), so the glide stops at the input's ends.
   const glideTo = (target: number) => {
-    if (frame.current) cancelAnimationFrame(frame.current)
+    glide.current?.stop()
     const start = positionRef.current
-    const duration = readDuration('fast', 150)
-    if (start === target || prefersReducedMotion() || duration <= 0) return moveTo(target)
-    const began = performance.now()
-    const step = (now: number) => {
-      const t = Math.min(1, (now - began) / duration)
-      const eased = 1 - Math.pow(1 - t, 3)
-      moveTo(start + (target - start) * eased)
-      if (t < 1) frame.current = requestAnimationFrame(step)
-    }
-    frame.current = requestAnimationFrame(step)
+    if (start === target || prefersReducedMotion()) return moveTo(target)
+    glide.current = animate(start, target, { ...SPRINGS.snappy, onUpdate: v => moveTo(Math.min(10, Math.max(1, v))) })
   }
 
   // Snap to the nearest score when a drag ends, wherever the pointer is released.
@@ -71,7 +69,7 @@ export default function RatingExplorer({ scale, categoryName, postScore, autoFoc
     return () => {
       window.removeEventListener('pointerup', release)
       window.removeEventListener('pointercancel', release)
-      if (frame.current) cancelAnimationFrame(frame.current)
+      glide.current?.stop()
     }
   }, [])
 
@@ -140,7 +138,7 @@ export default function RatingExplorer({ scale, categoryName, postScore, autoFoc
           value={position}
           onPointerDown={() => {
             dragging.current = true
-            if (frame.current) cancelAnimationFrame(frame.current)
+            glide.current?.stop()
           }}
           onChange={event => moveTo(Number(event.target.value))}
           onKeyDown={onKeyDown}

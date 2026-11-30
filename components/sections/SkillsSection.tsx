@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { m } from 'motion/react'
 import type { Identity } from '@/lib/identity'
 import { pick, type Text } from '@/lib/i18n/localized'
 import { useLocale, useT } from '@/components/shared/LocaleProvider'
@@ -337,15 +338,20 @@ export function SkillsAccordion({ identity }: { identity: Identity }) {
 
 export default function SkillsSection({ identity, direction }: SkillsSectionProps) {
   const t = useT()
-  const slideClass = direction === 'left' ? 'slide-in-left-soft' : 'slide-in-right-soft'
 
   return (
     <section id="skills-section" className="section">
       <div className="container">
-        <div key={identity} className={`identity-card-surface space-y-8 ${slideClass}`}>
+        {/* Keyed by identity so the slide plays on every switch. */}
+        <m.div
+          key={identity}
+          className="identity-card-surface space-y-8"
+          initial={{ opacity: 0, x: direction === 'left' ? 32 : -32 }}
+          animate={{ opacity: 1, x: 0 }}
+        >
           <h2 className="section-title">{t.skills.heading}</h2>
           <SkillsAccordion identity={identity} />
-        </div>
+        </m.div>
       </div>
     </section>
   )

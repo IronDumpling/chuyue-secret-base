@@ -1,22 +1,30 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
+import { MotionGlobalConfig } from 'motion'
+import { renderWithMotion } from '@/test/motion'
 import AnchoredLayer from './AnchoredLayer'
 
-// jsdom has no layout and no media queries: `wide` decides which side of `md` the test is on,
-// and reduced motion is on so the layer unmounts without waiting for its exit transition.
+// jsdom has no layout and no media queries: `wide` decides which side of `md` the test is on.
+// Motion skips its animations in tests (vitest.setup.ts), so the layer leaves without waiting.
+// `resize` moves the viewport across `md` and tells the layer, as the media query would.
 let wide = false
+const changes = new Set<() => void>()
 beforeEach(() => {
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('prefers-reduced-motion') ? true : wide,
+    get matches() {
+      return query.includes('prefers-reduced-motion') ? false : wide
+    },
     media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (_: string, listener: () => void) => changes.add(listener),
+    removeEventListener: (_: string, listener: () => void) => changes.delete(listener),
   })) as unknown as typeof window.matchMedia
 })
 afterEach(() => {
   cleanup()
+  changes.clear()
+  MotionGlobalConfig.skipAnimations = true
   document.body.style.overflow = ''
 })
 
@@ -37,10 +45,15 @@ function Harness() {
 }
 
 async function openLayer() {
-  render(<Harness />)
+  renderWithMotion(<Harness />)
   await act(async () => {
     fireEvent.click(screen.getByText('open'))
   })
+}
+
+async function resize(toWide: boolean) {
+  wide = toWide
+  await act(async () => changes.forEach(listener => listener()))
 }
 
 async function settle() {
@@ -84,7 +97,7 @@ describe('AnchoredLayer as a bottom sheet (narrow screens)', () => {
       fireEvent.click(screen.getByText('open'))
     })
     await act(async () => {
-      fireEvent.click(screen.getByTestId('anchored-layer-backdrop'))
+      fireEvent.click(screen.getByTestId('sheet-backdrop'))
     })
     await settle()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -101,19 +114,49 @@ describe('AnchoredLayer as a bottom sheet (narrow screens)', () => {
 
   it('closes when the handle is swiped down far enough, not on a short drag', async () => {
     await openLayer()
-    const handle = screen.getByRole('dialog').firstElementChild as HTMLElement
+    const handle = screen.getByTestId('sheet-handle')
+    // Slow drags, so only the distance decides: the finger rests before it lifts.
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const swipe = (to: number) => {
+      fireEvent.touchStart(handle, { touches: [{ clientY: 100 }] })
+      now += 500
+      fireEvent.touchMove(handle, { touches: [{ clientY: to }] })
+      now += 500
+      fireEvent.touchEnd(handle, { touches: [] })
+    }
 
-    fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 })
-    fireEvent.pointerUp(handle, { clientY: 130, pointerId: 1 })
+    swipe(120)
     await settle()
     expect(screen.getByRole('dialog')).toBeTruthy()
 
-    await act(async () => {
-      fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 })
-      fireEvent.pointerUp(handle, { clientY: 200, pointerId: 1 })
-    })
+    await act(async () => swipe(200))
     await settle()
     expect(screen.queryByRole('dialog')).toBeNull()
+    vi.restoreAllMocks()
+  })
+})
+
+describe('AnchoredLayer across `md`', () => {
+  beforeEach(() => {
+    wide = false
+  })
+
+  // Animations play for real here: an entrance replayed by the resize would still be at its
+  // first frame when checked.
+  it('crossing `md` while open shows the other layout at rest, with no entrance', async () => {
+    MotionGlobalConfig.skipAnimations = false
+    await openLayer()
+    await resize(true)
+    const popover = screen.getByRole('dialog', { name: 'layer' })
+    expect(popover.style.opacity).toBe('1')
+    expect(popover.style.transform).toBe('none')
+
+    await resize(false)
+    // The sheet's sliding wrapper sits outside its drag layer.
+    const slider = screen.getByRole('dialog', { name: 'layer' }).parentElement!.parentElement!
+    expect(slider.style.transform).toBe('none')
+    expect(document.body.style.overflow).toBe('hidden')
   })
 })
 
