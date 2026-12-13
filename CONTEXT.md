@@ -49,11 +49,24 @@ _Avoid_: part, page
 How a Project's Versions or a Work's Chapters are shown: the open one in front, the earlier ones stacked above it and the later ones below, each showing its tab. It is only a presentation; the data has no common "part" concept (docs/adr/0002).
 _Avoid_: tabs, parts
 
+**Visitor**:
+A random id a browser makes for itself on first use and keeps in local storage. It is a browser, not a person: another browser or a cleared storage is a new Visitor.
+_Avoid_: user, reader account
+
+**View**:
+One Visitor reading one Entry on one UTC day, counted once the page has been visible for 3 seconds in total. A second visit the same day is not another View.
+_Avoid_: hit, page view
+
+**Reaction**:
+One emoji one Visitor gave one Entry. Any single emoji can be one; the defaults are 👍 (Like), 👀 (Looking) and ❤️ (Love). A Visitor has each emoji at most once per Entry and can take it back.
+_Avoid_: like, vote
+
 ## Relationships
 
 - A Section has one or more Groups; a Group has one or more Categories; a Post or Project is in exactly one Category.
 - A Project has zero or more Versions, or is a Work with Chapters, never both.
 - Display names of groups, categories and contexts are in the dictionaries, one per language, not in the taxonomy.
+- Views and Reactions belong to an Entry, keyed `section/category/slug`: both languages and every Chapter of a Work share the Entry's numbers. They live in the stats worker's database, not in the content (docs/adr/0004).
 
 ## Flagged ambiguities
 

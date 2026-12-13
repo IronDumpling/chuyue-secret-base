@@ -63,6 +63,8 @@ jobs:
         env:
           NODE_ENV: production
           NEXT_PUBLIC_BASE_PATH: /chuyue-secret-base
+          # The stats worker's address (README: Views and reactions). Empty: no stats on the site.
+          NEXT_PUBLIC_STATS_API: ${{ vars.STATS_API_URL }}
       
       - name: Setup Pages
         uses: actions/configure-pages@v4
