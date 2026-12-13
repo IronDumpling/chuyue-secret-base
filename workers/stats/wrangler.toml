@@ -1,0 +1,12 @@
+name = "chuyue-stats"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://irondumpling.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chuyue-stats"
+database_id = "REPLACE_WITH_DATABASE_ID"
+migrations_dir = "migrations"

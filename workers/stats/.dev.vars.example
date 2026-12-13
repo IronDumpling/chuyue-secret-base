@@ -1,0 +1,2 @@
+ALLOWED_ORIGINS=http://localhost:3000
+VOTER_SALT=dev-only
