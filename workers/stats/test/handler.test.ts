@@ -77,6 +77,16 @@ describe('handle', () => {
     expect(await off.json()).toEqual({ reactions: [] })
   })
 
+  it('one visitor turning an emoji off does not touch another visitor\'s', async () => {
+    const other = visitor(2)
+    await call(req('POST', '/reactions', { entry: ENTRY, emoji: '👍', visitor: V1, on: true }))
+    await call(req('POST', '/reactions', { entry: ENTRY, emoji: '👍', visitor: other, on: true }))
+    const off = await call(req('POST', '/reactions', { entry: ENTRY, emoji: '👍', visitor: other, on: false }))
+    expect(await off.json()).toEqual({ reactions: [{ emoji: '👍', n: 1 }] })
+    const again = await call(req('POST', '/reactions', { entry: ENTRY, emoji: '👍', visitor: other, on: false }))
+    expect(await again.json()).toEqual({ reactions: [{ emoji: '👍', n: 1 }] })
+  })
+
   it('rejects bad input with 400', async () => {
     const bad = [
       { entry: 'nope', emoji: '👍', visitor: V1, on: true },
