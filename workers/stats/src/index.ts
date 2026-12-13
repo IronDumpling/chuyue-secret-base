@@ -1,6 +1,5 @@
 import { d1Store } from './d1-store'
-import { handle, ipHash } from './handler'
-import { utcDay } from './rules'
+import { handle } from './handler'
 import type { D1Like } from './store'
 
 interface Env {
@@ -12,14 +11,13 @@ interface Env {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const now = Date.now()
-    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
+  fetch(request: Request, env: Env, ctx: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
     return handle(request, d1Store(env.DB), {
       allowedOrigins: env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
-      now,
-      ipHash: await ipHash(ip, env.VOTER_SALT, utcDay(now)),
+      now: Date.now(),
+      ip: request.headers.get('CF-Connecting-IP') ?? 'unknown',
       salt: env.VOTER_SALT,
+      defer: (work) => ctx.waitUntil(work),
     })
   },
 }

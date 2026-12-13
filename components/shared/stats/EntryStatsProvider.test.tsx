@@ -64,7 +64,7 @@ describe('EntryStatsProvider', () => {
 
   it('exposes the loaded views and counts', async () => {
     await mount()
-    expect(seen).toMatchObject({ ready: true, views: 4, counts: [{ emoji: '👍', n: 2 }], mine: [], canReact: true })
+    expect(seen).toMatchObject({ views: 4, counts: [{ emoji: '👍', n: 2 }], mine: [], canReact: true })
   })
 
   it('sends one view after 3 seconds of visible time', async () => {

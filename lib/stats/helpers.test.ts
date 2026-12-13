@@ -65,15 +65,11 @@ describe('sort', () => {
     expect(p.toString()).toBe('group=film&category=x')
   })
 
-  const items = [
-    { id: 'a', date: '2026-01-01' },
-    { id: 'b', date: '2026-03-01' },
-    { id: 'c', date: '2026-02-01' },
-    { id: 'd', date: '2026-04-01' },
-  ]
+  // Newest first, as the lists hand them over.
+  const items = [{ id: 'd' }, { id: 'b' }, { id: 'c' }, { id: 'a' }]
   const totals = { a: { views: 5, reactions: 0 }, b: { views: 5, reactions: 2 }, c: { views: 9, reactions: 1 } }
   const run = (key: 'newest' | 'views' | 'reactions', t: typeof totals | null) =>
-    sortEntries(items, key, t, (x) => x.id, (x) => x.date).map((x) => x.id)
+    sortEntries(items, key, t, (x) => x.id).map((x) => x.id)
 
   it('sorts by views, ties newest first, missing entries as zero', () => {
     expect(run('views', totals)).toEqual(['c', 'b', 'a', 'd'])
@@ -83,17 +79,9 @@ describe('sort', () => {
     expect(run('reactions', totals)).toEqual(['b', 'c', 'd', 'a'])
   })
 
-  it('breaks ties by real date, even when the front matter is not zero-padded', () => {
-    const loose = [
-      { id: 'feb', date: '2026-2-5' },
-      { id: 'nov', date: '2026-11-24' },
-    ]
-    expect(sortEntries(loose, 'views', {}, (x) => x.id, (x) => x.date).map((x) => x.id)).toEqual(['nov', 'feb'])
-  })
-
   it('keeps the original order for newest or without totals', () => {
-    expect(run('newest', totals)).toEqual(['a', 'b', 'c', 'd'])
-    expect(run('views', null)).toEqual(['a', 'b', 'c', 'd'])
+    expect(run('newest', totals)).toEqual(['d', 'b', 'c', 'a'])
+    expect(run('views', null)).toEqual(['d', 'b', 'c', 'a'])
   })
 })
 

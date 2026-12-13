@@ -16,9 +16,7 @@ import {
 } from '@/lib/filter-model'
 import SwapFade from '@/components/shared/SwapFade'
 import SortButton from '@/components/shared/filter/SortButton'
-import { TotalsContext, useTotals } from '@/components/shared/stats/useTotals'
-import { sortEntries } from '@/lib/stats/sort'
-import { statsEntryId } from '@/lib/stats/entry-id'
+import { TotalsContext, useSortedEntries } from '@/components/shared/stats/useTotals'
 import { staggerDelayS } from '@/lib/motion/springs'
 import { useLocale, useT } from '@/components/shared/LocaleProvider'
 import { format } from '@/lib/i18n/format'
@@ -34,10 +32,6 @@ export default function BlogList({ posts, ratingScales, showFilters = true }: Bl
   const locale = useLocale()
   const t = useT()
   const { selection: chosen, choose: setChosen, sort, chooseSort, watcher } = useUrlSelection(showFilters)
-  const totals = useTotals()
-  // Until the numbers arrive (or if they never do), the list is newest first, whatever the address says.
-  const effectiveSort = totals ? sort : 'newest'
-
   const model = useMemo(
     () =>
       buildFilterModel(
@@ -55,15 +49,14 @@ export default function BlogList({ posts, ratingScales, showFilters = true }: Bl
   const matching = posts.filter(post =>
     matchesSelection({ category: post.frontMatter.category, group: post.frontMatter.group }, selection)
   )
-  const visible = sortEntries(matching, effectiveSort, totals, p => statsEntryId(p.target), p => p.frontMatter.date)
+  const { totals, effectiveSort, visible } = useSortedEntries(matching, sort)
   const byMonth = effectiveSort === 'newest'
   const feedKey = `${selectionKey(selection)}:${effectiveSort}`
 
   // Posts arrive newest first, so a month is a run of consecutive posts. Sorted by a count,
-  // months mean nothing, so the list is one untitled run.
+  // months mean nothing, so the list is one plain run.
   const months: { key: string; label: string; posts: BlogPost[] }[] = []
-  if (!byMonth) months.push({ key: 'sorted', label: '', posts: visible })
-  else for (const post of visible) {
+  if (byMonth) for (const post of visible) {
     const key = monthKey(post.frontMatter.date)
     const last = months[months.length - 1]
     if (last && last.key === key) last.posts.push(post)
@@ -71,28 +64,29 @@ export default function BlogList({ posts, ratingScales, showFilters = true }: Bl
   }
 
   let row = 0
+  const item = (post: BlogPost) => (
+    <BlogListItem
+      key={`${post.frontMatter.category}-${post.slug}`}
+      post={post}
+      scale={ratingScales[post.frontMatter.category as ReviewCategory]}
+      delay={staggerDelayS(row++)}
+    />
+  )
   const feed =
     visible.length > 0 ? (
       // Keyed by the selection and order, so after a new choice the posts rise in again, one after another.
       <div key={feedKey}>
-        {months.map(month => (
-          <section key={month.key} aria-label={month.label || undefined} className="mt-8 first:mt-0">
-            {byMonth && <h2 className="mb-1 flex items-center gap-3 text-sm font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              <span>{month.label}</span>
-              <span aria-hidden className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
-            </h2>}
-            <div>
-              {month.posts.map(post => (
-                <BlogListItem
-                  key={`${post.frontMatter.category}-${post.slug}`}
-                  post={post}
-                  scale={ratingScales[post.frontMatter.category as ReviewCategory]}
-                  delay={staggerDelayS(row++)}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
+        {byMonth
+          ? months.map(month => (
+              <section key={month.key} aria-label={month.label} className="mt-8 first:mt-0">
+                <h2 className="mb-1 flex items-center gap-3 text-sm font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                  <span>{month.label}</span>
+                  <span aria-hidden className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
+                </h2>
+                <div>{month.posts.map(item)}</div>
+              </section>
+            ))
+          : visible.map(item)}
       </div>
     ) : (
       <div className="py-12 text-center">

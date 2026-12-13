@@ -9,6 +9,7 @@ import {
   postView,
   readMine,
   statsEnabled,
+  type ReactionCount,
   viewedToday,
   writeMine,
 } from '@/lib/stats/client'
@@ -16,10 +17,9 @@ import {
 /** Visible time before a visit counts as a view. */
 const VIEW_AFTER_MS = 3000
 
-type Counts = { emoji: string; n: number }[]
+type Counts = ReactionCount[]
 
 export interface EntryStatsValue {
-  ready: boolean
   views: number
   counts: Counts
   mine: string[]
@@ -50,7 +50,7 @@ interface Sync {
 }
 
 export function EntryStatsProvider({ entry, children }: { entry: string; children: ReactNode }) {
-  const [loaded, setLoaded] = useState<{ views: number } | null>(null)
+  const [views, setViews] = useState<number | null>(null)
   const [canReact, setCanReact] = useState(false)
   const [notice, setNotice] = useState<'limit' | null>(null)
   const [, rerender] = useReducer((x: number) => x + 1, 0)
@@ -64,7 +64,7 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
     fetchStats(entry).then((stats) => {
       if (!live || !stats) return
       sync.current = { server: stats.reactions, confirmed: new Set(mine), desired: new Set(mine), busy: false }
-      setLoaded({ views: stats.views })
+      setViews(stats.views)
     })
     return () => {
       live = false
@@ -72,7 +72,7 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
   }, [entry])
 
   // Count the view once the page has been visible for VIEW_AFTER_MS in total.
-  const ready = loaded !== null
+  const ready = views !== null
   useEffect(() => {
     if (!ready || !canReact || viewedToday(entry)) return
     let left = VIEW_AFTER_MS
@@ -88,7 +88,7 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
         postView(entry).then((r) => {
           if (!r.ok) return
           markViewed(entry)
-          setLoaded({ views: r.data })
+          setViews(r.data)
         })
       }, left)
     }
@@ -156,9 +156,10 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
 
   const s = sync.current
   const counts = shownCounts(s)
-  const value: EntryStatsValue | null = loaded
-    ? { ready: true, views: loaded.views, counts, mine: [...s.desired], canReact, toggle, pick, notice }
-    : null
+  const value: EntryStatsValue | null =
+    views !== null
+      ? { views, counts, mine: [...s.desired], canReact, toggle, pick, notice }
+      : null
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

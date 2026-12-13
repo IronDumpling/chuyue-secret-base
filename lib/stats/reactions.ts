@@ -1,3 +1,5 @@
+import type { ReactionCount } from './client'
+
 export const DEFAULT_REACTIONS = ['👍', '👀', '❤️'] as const
 export type DefaultReaction = (typeof DEFAULT_REACTIONS)[number]
 
@@ -7,17 +9,12 @@ export interface ShownReaction {
   mine: boolean
 }
 
-interface Count {
-  emoji: string
-  n: number
-}
-
 /**
  * The bar's order: the three defaults always first, then every other emoji by count (highest
  * first, ties in code point order). Anything past `max` goes behind "+N".
  */
 export function layoutReactions(
-  counts: Count[],
+  counts: ReactionCount[],
   mine: readonly string[],
   max = 8,
 ): { shown: ShownReaction[]; hidden: ShownReaction[] } {
@@ -36,7 +33,7 @@ export function layoutReactions(
 }
 
 /** The `k` most used emoji with at least one reaction, for the summary under the title. */
-export function topEmojis(counts: Count[], k = 3): string[] {
+export function topEmojis(counts: ReactionCount[], k = 3): string[] {
   return counts
     .filter((c) => c.n > 0)
     .sort((a, b) => b.n - a.n)

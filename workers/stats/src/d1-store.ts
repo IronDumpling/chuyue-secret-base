@@ -3,20 +3,15 @@ import type { D1Like, EntryStats, ReactionCount, StatsStore, Totals } from './st
 
 /** Every SQL statement the worker runs lives here. */
 export function d1Store(db: D1Like): StatsStore {
-  const counts = async (entry: string): Promise<ReactionCount[]> =>
-    (
-      await db
-        .prepare(
-          'SELECT emoji, COUNT(*) AS n FROM reactions WHERE entry = ?1 GROUP BY emoji ORDER BY n DESC, emoji',
-        )
-        .bind(entry)
-        .all<ReactionCount>()
-    ).results.map((r) => ({ emoji: r.emoji, n: Number(r.n) }))
-
-  const views = async (entry: string): Promise<number> =>
-    Number(
-      (await db.prepare('SELECT n FROM view_totals WHERE entry = ?1').bind(entry).first<{ n: number }>())?.n ?? 0,
-    )
+  // The two reads every answer ends with, as statements so a write can run them in its own batch.
+  const countsQuery = (entry: string) =>
+    db
+      .prepare('SELECT emoji, COUNT(*) AS n FROM reactions WHERE entry = ?1 GROUP BY emoji ORDER BY n DESC, emoji')
+      .bind(entry)
+  const viewsQuery = (entry: string) => db.prepare('SELECT n FROM view_totals WHERE entry = ?1').bind(entry)
+  const counts = (rows: unknown[] = []): ReactionCount[] =>
+    (rows as ReactionCount[]).map((r) => ({ emoji: r.emoji, n: Number(r.n) }))
+  const views = (rows: unknown[] = []): number => Number((rows as { n: number }[])[0]?.n ?? 0)
 
   return {
     async totals(): Promise<Totals> {
@@ -35,21 +30,22 @@ export function d1Store(db: D1Like): StatsStore {
     },
 
     async stats(entry: string): Promise<EntryStats> {
-      const [v, reactions] = await Promise.all([views(entry), counts(entry)])
-      return { views: v, reactions }
+      const [v, c] = await db.batch([viewsQuery(entry), countsQuery(entry)])
+      return { views: views(v.results), reactions: counts(c.results) }
     },
 
     async view(entry, visitor, day) {
       // One transaction: the total moves only when the dedupe row was really inserted.
-      await db.batch([
+      const [, , v] = await db.batch([
         db.prepare('INSERT OR IGNORE INTO recent_views (day, entry, visitor) VALUES (?1, ?2, ?3)').bind(day, entry, visitor),
         db
           .prepare(
             'INSERT INTO view_totals (entry, n) SELECT ?1, 1 WHERE changes() = 1 ON CONFLICT(entry) DO UPDATE SET n = n + 1',
           )
           .bind(entry),
+        viewsQuery(entry),
       ])
-      return views(entry)
+      return views(v.results)
     },
 
     async react(entry, emoji, visitor, on, now) {
@@ -58,8 +54,8 @@ export function d1Store(db: D1Like): StatsStore {
             .prepare('INSERT OR IGNORE INTO reactions (entry, emoji, visitor, at) VALUES (?1, ?2, ?3, ?4)')
             .bind(entry, emoji, visitor, now)
         : db.prepare('DELETE FROM reactions WHERE entry = ?1 AND emoji = ?2 AND visitor = ?3').bind(entry, emoji, visitor)
-      await stmt.run()
-      return counts(entry)
+      const [, c] = await db.batch([stmt, countsQuery(entry)])
+      return counts(c.results)
     },
 
     async spend(ip, entry, day) {

@@ -2,9 +2,13 @@
 // is not configured, unreachable, or over its limits, readers simply see no stats.
 
 export type Totals = Record<string, { views: number; reactions: number }>
+export interface ReactionCount {
+  emoji: string
+  n: number
+}
 export interface EntryStats {
   views: number
-  reactions: { emoji: string; n: number }[]
+  reactions: ReactionCount[]
 }
 export type Result<T> = { ok: true; data: T } | { ok: false; reason: 'limit' | 'error' }
 
@@ -110,7 +114,7 @@ export async function postReaction(
   entry: string,
   emoji: string,
   on: boolean,
-): Promise<Result<{ emoji: string; n: number }[]>> {
-  const r = await post<{ reactions: { emoji: string; n: number }[] }>('/reactions', { entry, emoji, on })
+): Promise<Result<ReactionCount[]>> {
+  const r = await post<{ reactions: ReactionCount[] }>('/reactions', { entry, emoji, on })
   return r.ok ? { ok: true, data: r.data.reactions } : r
 }

@@ -16,7 +16,7 @@ beforeEach(() => {
   store = d1Store(db)
 })
 
-const opts = { allowedOrigins: [ORIGIN], now: NOW, ipHash: 'f'.repeat(64), salt: 'test-salt' }
+const opts = { allowedOrigins: [ORIGIN], now: NOW, ip: '1.2.3.4', salt: 'test-salt' }
 
 function req(method: string, path: string, body?: unknown, origin: string | null = ORIGIN): Request {
   const headers: Record<string, string> = {}

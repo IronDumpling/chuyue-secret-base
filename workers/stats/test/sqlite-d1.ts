@@ -9,7 +9,7 @@ export function sqliteD1(): D1Like {
   const db = new DatabaseSync(':memory:')
   db.exec(MIGRATION)
 
-  const statement = (sql: string, values: unknown[] = []): D1Statement & { exec(): void } => {
+  const statement = (sql: string, values: unknown[] = []): D1Statement & { rows(): unknown[] } => {
     // D1 binds ?1-style placeholders by number; node:sqlite does not, so they become named ones.
     const prepared = () => db.prepare(sql.replace(/\?(\d+)/g, '$$p$1'))
     const named = Object.fromEntries(values.map((v, i) => [`p${i + 1}`, v])) as Record<string, string | number | null>
@@ -17,8 +17,7 @@ export function sqliteD1(): D1Like {
       bind: (...v) => statement(sql, v),
       first: async <T>() => (prepared().get(named) as T | undefined) ?? null,
       all: async <T>() => ({ results: prepared().all(named) as T[] }),
-      run: async () => prepared().run(named),
-      exec: () => void prepared().run(named),
+      rows: () => prepared().all(named),
     }
   }
 
@@ -27,13 +26,13 @@ export function sqliteD1(): D1Like {
     batch: async (statements) => {
       db.exec('BEGIN')
       try {
-        for (const s of statements) (s as ReturnType<typeof statement>).exec()
+        const out = statements.map((s) => ({ results: (s as ReturnType<typeof statement>).rows() }))
         db.exec('COMMIT')
+        return out
       } catch (e) {
         db.exec('ROLLBACK')
         throw e
       }
-      return []
     },
   }
 }

@@ -29,10 +29,10 @@ export interface D1Statement {
   bind(...values: unknown[]): D1Statement
   first<T>(): Promise<T | null>
   all<T>(): Promise<{ results: T[] }>
-  run(): Promise<unknown>
 }
 
 export interface D1Like {
   prepare(sql: string): D1Statement
-  batch(statements: D1Statement[]): Promise<unknown>
+  /** One transaction, one round trip; each statement's rows, in order. */
+  batch(statements: D1Statement[]): Promise<{ results?: unknown[] }[]>
 }

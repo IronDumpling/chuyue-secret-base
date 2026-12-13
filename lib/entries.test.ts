@@ -109,9 +109,10 @@ describe('entries', () => {
 
   it('sorts newest first, entries without a date last', () => {
     write('blog/music/old.mdx', '---\ntitle: "Old"\ndate: "2024-05-01"\n---\n')
+    write('blog/music/loose.mdx', '---\ntitle: "Loose"\ndate: "2026-2-5"\n---\n')
     write('blog/films/new.mdx', '---\ntitle: "New"\ndate: "2026-02-15"\n---\n')
     write('blog/books/none.mdx', '---\ntitle: "None"\n---\n')
-    expect(createContentIndex(dir).entries('blog', 'en').map(e => e.slug)).toEqual(['new', 'old', 'none'])
+    expect(createContentIndex(dir).entries('blog', 'en').map(e => e.slug)).toEqual(['new', 'loose', 'old', 'none'])
   })
 })
 

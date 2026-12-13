@@ -10,7 +10,8 @@ export interface PageTarget {
   chapter?: string // a Chapter of a Work: one more URL segment, same share images as the Work
 }
 
-function segments(t: PageTarget): string[] {
+// The page without its chapter: section, category, slug.
+export function segments(t: PageTarget): string[] {
   return [t.kind, t.category, t.slug]
 }
 

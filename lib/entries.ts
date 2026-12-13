@@ -13,6 +13,7 @@ import { normalizeFrontMatter, normalizeLinks, normalizeVersions } from './front
 import { getCategories, getGroupOf, isValidCategory, type CategoryId, type Section } from './taxonomy'
 import type { Chapter, ChapterRef, Entry } from './entry-types'
 import type { PageTarget } from './share-paths'
+import { dateValue } from './date'
 
 interface RawFile {
   category: string
@@ -188,7 +189,7 @@ function toEntry<S extends Section>(
 
 function newestFirst<S extends Section>(entries: Entry<S>[]): Entry<S>[] {
   return entries.sort(
-    (a, b) => new Date(b.frontMatter.date || 0).getTime() - new Date(a.frontMatter.date || 0).getTime()
+    (a, b) => dateValue(b.frontMatter.date || '') - dateValue(a.frontMatter.date || '')
   )
 }
 

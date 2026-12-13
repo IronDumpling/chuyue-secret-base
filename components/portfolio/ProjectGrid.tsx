@@ -14,9 +14,7 @@ import {
 } from '@/lib/filter-model'
 import SwapFade from '@/components/shared/SwapFade'
 import SortButton from '@/components/shared/filter/SortButton'
-import { TotalsContext, useTotals } from '@/components/shared/stats/useTotals'
-import { sortEntries } from '@/lib/stats/sort'
-import { statsEntryId } from '@/lib/stats/entry-id'
+import { TotalsContext, useSortedEntries } from '@/components/shared/stats/useTotals'
 import { m } from 'motion/react'
 import { SPRINGS, staggerDelayS } from '@/lib/motion/springs'
 import { useLocale, useT } from '@/components/shared/LocaleProvider'
@@ -31,10 +29,6 @@ export default function ProjectGrid({ projects }: ProjectGridProps) {
   const locale = useLocale()
   const t = useT()
   const { selection: chosen, choose: setChosen, sort, chooseSort, watcher } = useUrlSelection()
-  const totals = useTotals()
-  // Until the numbers arrive (or if they never do), the grid is newest first, whatever the address says.
-  const effectiveSort = totals ? sort : 'newest'
-
   const model = useMemo(
     () =>
       buildFilterModel(
@@ -52,7 +46,7 @@ export default function ProjectGrid({ projects }: ProjectGridProps) {
   const matching = projects.filter(project =>
     matchesSelection({ category: project.frontMatter.category, group: project.frontMatter.group }, selection)
   )
-  const visible = sortEntries(matching, effectiveSort, totals, p => statsEntryId(p.target), p => p.frontMatter.date)
+  const { totals, effectiveSort, visible } = useSortedEntries(matching, sort)
   const gridKey = `${selectionKey(selection)}:${effectiveSort}`
 
   return (
