@@ -12,13 +12,16 @@
     "generate:share": "tsx scripts/generate-share-images.ts",
     "generate:about": "tsx scripts/generate-about-images.ts",
     "generate:cms": "tsx scripts/generate-cms-config.ts",
-    "prebuild": "npm run sync:content && npm run generate:about && npm run generate:share && npm run generate:cms",
-    "predev": "npm run sync:content && npm run generate:about && npm run generate:cms"
+    "copy:emoji": "tsx scripts/copy-emoji-data.ts",
+    "prebuild": "npm run sync:content && npm run copy:emoji && npm run generate:about && npm run generate:share && npm run generate:cms",
+    "predev": "npm run sync:content && npm run copy:emoji && npm run generate:about && npm run generate:cms"
   },
   "dependencies": {
     "@mdx-js/loader": "^3.0.1",
     "@mdx-js/react": "^3.0.1",
     "@next/mdx": "^14.2.5",
+    "emoji-picker-element": "^1.30.0",
+    "emoji-picker-element-data": "^1.9.0",
     "gray-matter": "^4.0.3",
     "motion": "14.14.0",
     "next": "14.2.35",

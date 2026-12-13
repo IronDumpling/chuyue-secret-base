@@ -574,3 +574,36 @@ html[data-resizing] *::before,
 html[data-resizing] *::after {
   transition: none !important;
 }
+
+/* The emoji picker takes the site's colours and type instead of its own. */
+.emoji-picker-host emoji-picker {
+  width: 100%;
+  height: 360px;
+  --background: transparent;
+  --border-size: 0;
+  --num-columns: 8;
+  --emoji-size: 1.375rem;
+  --emoji-padding: 0.4rem;
+  --indicator-color: #0284c7;
+  --indicator-height: 2px;
+  --input-border-radius: 9999px;
+  --input-border-color: #e5e7eb;
+  --input-font-color: #111827;
+  --input-placeholder-color: #6b7280;
+  --input-padding: 0.4rem 0.9rem;
+  --outline-color: #38bdf8;
+  --button-hover-background: #f3f4f6;
+  --button-active-background: #f0f9ff;
+  --category-font-color: #6b7280;
+  --category-font-size: 0.875rem;
+  --category-emoji-size: 1.05rem;
+}
+.dark .emoji-picker-host emoji-picker {
+  --indicator-color: #38bdf8;
+  --input-border-color: #374151;
+  --input-font-color: #f3f4f6;
+  --input-placeholder-color: #9ca3af;
+  --button-hover-background: #1f2937;
+  --button-active-background: #1f2937;
+  --category-font-color: #9ca3af;
+}
