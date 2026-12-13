@@ -52,3 +52,11 @@ next-env.d.ts
 # brainstorming mockups
 .superpowers/
 docs/superpowers/
+
+# stats worker
+workers/stats/.dev.vars
+workers/stats/.wrangler/
+workers/stats/node_modules/
+
+# emoji picker data, copied from node_modules by scripts/copy-emoji-data.ts
+public/emoji/

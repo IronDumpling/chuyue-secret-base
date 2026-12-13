@@ -57,6 +57,30 @@ Posts and projects are written separately in each language rather than machine-t
 - Light and dark themes, switchable from the page.
 - Works on phones, tablets and desktops.
 
+## Views and reactions (optional)
+
+Readers can leave any emoji on a post or project, and the site counts views and can sort the lists by views or reactions. The numbers come from a small Cloudflare Worker with a D1 database in `workers/stats/` (docs/adr/0004). Without it the site works exactly as before, just without numbers.
+
+One-time setup for the owner:
+
+1. Sign up for Cloudflare (the free plan is enough).
+2. `cd workers/stats && npm install && npx wrangler login`
+3. `npx wrangler d1 create chuyue-stats`, and put the `database_id` it prints into `wrangler.toml`.
+4. `npm run migrate`
+5. `npx wrangler secret put VOTER_SALT`, and enter a long random string (it hashes IP addresses and visitor ids before they are stored).
+6. `npm run deploy`, and note the worker's address it prints.
+7. In the GitHub repository, Settings → Secrets and variables → Actions → Variables, add `STATS_API_URL` with that address, then run the deploy workflow again.
+
+To try it locally: `cp .dev.vars.example .dev.vars`, `npm run migrate:local`, `npx wrangler dev`, and in the site's `.env.local` set `NEXT_PUBLIC_STATS_API=http://localhost:8787`.
+
+Good to know:
+
+- Renaming a category or slug changes the id the numbers are stored under. Move them with `npx wrangler d1 execute chuyue-stats --remote --command "UPDATE view_totals SET entry='blog/films/new' WHERE entry='blog/films/old'; UPDATE reactions SET entry='blog/films/new' WHERE entry='blog/films/old';"`
+- Back up with `npx wrangler d1 export chuyue-stats --remote --output backup.sql`.
+- Free plan limits: 100,000 worker requests a day; D1 5 million rows read, 100,000 rows written and 5 GB stored. Past a limit the worker answers with errors until the next UTC day, and the site simply shows no numbers.
+- Each IP can write (views and reactions) 20 times per post and 300 times in total per UTC day.
+- `*.workers.dev` addresses are often unreachable from mainland China; a custom domain on Cloudflare helps.
+
 ## License
 
 All rights reserved. The text, images and projects on the site belong to Chuyue Zhang.

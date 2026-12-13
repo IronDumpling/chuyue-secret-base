@@ -225,4 +225,22 @@ export const zh: Dictionary = {
     closeMenu: '关闭',
     unsupported: '当前浏览器没有该语言的朗读语音',
   },
+  stats: {
+    views: '{n} 次阅读',
+    reactions: '{n} 个表情',
+    barLabel: '表情反应',
+    summaryLabel: '{n} 个表情，跳到表情栏',
+    names: { like: '喜欢', look: '看看', love: '爱心' },
+    more: '+{n}',
+    add: '选择其他表情',
+    close: '关闭',
+    limit: '今天的操作太多了，明天再来',
+    sort: {
+      label: '排序',
+      newest: '最新',
+      views: '最多阅读',
+      reactions: '最多表情',
+      aria: '排序：{current}。点击改为{next}',
+    },
+  },
 }

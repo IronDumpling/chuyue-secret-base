@@ -6,6 +6,8 @@ import RotatingImage from '@/components/shared/RotatingImage'
 import { useLocale, useLocalePath } from '@/components/shared/LocaleProvider'
 import { getContextDisplayName } from '@/lib/portfolio-utils'
 import { formatMonth } from '@/lib/date'
+import ListStats from '@/components/shared/stats/ListStats'
+import { statsEntryId } from '@/lib/stats/entry-id'
 
 interface ProjectCardProps {
   project: PortfolioProject
@@ -52,8 +54,9 @@ export default function ProjectCard({ project }: ProjectCardProps) {
             </span>
           ))}
         </div>
-        <div className="mt-auto text-sm text-gray-500 dark:text-gray-500">
-          {formatMonth(project.frontMatter.date, locale)}
+        <div className="mt-auto flex justify-between gap-3 text-sm text-gray-500 dark:text-gray-500">
+          <span>{formatMonth(project.frontMatter.date, locale)}</span>
+          <ListStats entry={statsEntryId(project.target)} />
         </div>
       </div>
     </Link>

@@ -112,6 +112,36 @@ describe('AnchoredLayer as a bottom sheet (narrow screens)', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('close'))
   })
 
+  it('lets Tab into content inside a shadow root, and wraps from its last control', async () => {
+    function ShadowHarness() {
+      const button = useRef<HTMLButtonElement>(null)
+      const host = (el: HTMLDivElement | null) => {
+        if (!el || el.shadowRoot) return
+        const root = el.attachShadow({ mode: 'open' })
+        root.innerHTML = '<input aria-label="search"><button tabindex="-1">skipped</button><button>inner last</button>'
+      }
+      return (
+        <>
+          <button ref={button}>open</button>
+          <AnchoredLayer open onClose={() => {}} anchorRef={button} width={300} closeLabel="close" label="layer">
+            <div ref={host} />
+          </AnchoredLayer>
+        </>
+      )
+    }
+    renderWithMotion(<ShadowHarness />)
+    await settle()
+    const close = screen.getByLabelText('close')
+    close.focus()
+    // Not the last control any more: the browser moves on into the shadow content.
+    expect(fireEvent.keyDown(close, { key: 'Tab' })).toBe(true)
+    const host = screen.getByRole('dialog').querySelector('div:not([data-testid])')!.shadowRoot!
+    const innerLast = [...host.querySelectorAll('button')].pop()!
+    innerLast.focus()
+    fireEvent.keyDown(innerLast, { key: 'Tab' })
+    expect(document.activeElement).toBe(close)
+  })
+
   it('closes when the handle is swiped down far enough, not on a short drag', async () => {
     await openLayer()
     const handle = screen.getByTestId('sheet-handle')

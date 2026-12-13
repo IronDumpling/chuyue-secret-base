@@ -231,6 +231,24 @@ export const en = {
     closeMenu: 'Close',
     unsupported: 'Your browser has no voice for this language',
   },
+  stats: {
+    views: '{n} views',
+    reactions: '{n} reactions',
+    barLabel: 'Reactions',
+    summaryLabel: '{n} reactions, go to reactions',
+    names: { like: 'Like', look: 'Looking', love: 'Love' },
+    more: '+{n}',
+    add: 'Choose another emoji',
+    close: 'Close',
+    limit: 'Too many reactions today. Try again tomorrow.',
+    sort: {
+      label: 'Sort',
+      newest: 'Newest',
+      views: 'Most read',
+      reactions: 'Most reactions',
+      aria: 'Sorted by {current}. Tap for {next}',
+    },
+  },
 }
 
 export type Dictionary = typeof en

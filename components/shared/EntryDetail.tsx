@@ -6,6 +6,9 @@ import ReadAloudButton from '@/components/shared/read-aloud/ReadAloudButton'
 import { CONTENT_ID, TITLE_ID } from '@/components/shared/read-aloud/extract'
 import MDXHeaderImage from '@/components/shared/MDXHeaderImage'
 import ShareBar from '@/components/shared/ShareBar'
+import { EntryStatsProvider } from '@/components/shared/stats/EntryStatsProvider'
+import EntryStatsLine from '@/components/shared/stats/EntryStatsLine'
+import ReactionBar from '@/components/shared/stats/ReactionBar'
 import LinkTile from '@/components/shared/LinkTile'
 import ListBackLink from '@/components/shared/ListBackLink'
 import FallbackNotice from '@/components/shared/FallbackNotice'
@@ -21,6 +24,7 @@ import { getDictionary } from '@/lib/i18n'
 import { TOC_MIN_HEADINGS } from '@/lib/toc'
 import { FOLDER_STACK_ID, PROLOGUE_HASH, versionHash } from '@/lib/folder-stack'
 import { pagePath } from '@/lib/share-paths'
+import { statsEntryId } from '@/lib/stats/entry-id'
 import type { TocHeading } from '@/lib/rehype-collect-headings'
 import type { Locale } from '@/lib/i18n/config'
 import type { Section } from '@/lib/taxonomy'
@@ -84,6 +88,8 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
   const secondary = secondaryLinks(links, primary)
   // The same PageInfo the route's metadata is built from, so the share text matches it.
   const pageInfo = chapter ? chapterPage(chapter) : entryPage(entry)
+  // Reader stats belong to the Entry: both languages and every chapter share one count.
+  const statsId = statsEntryId(entry.target)
 
   const page = (
     <ReadAloudProvider lang={body.contentLang} title={title} hasToc={body.hasToc}>
@@ -107,6 +113,7 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
             <h1 id={TITLE_ID} lang={entry.lang} className="text-4xl font-bold mb-4">{title}</h1>
             <div className="flex flex-wrap items-center gap-4 text-gray-600 dark:text-gray-400 mb-4">
               <span className="text-sm">{formatLongDay(entry.frontMatter.date, lang)}</span>
+              <EntryStatsLine />
               {badges}
             </div>
           </div>
@@ -123,15 +130,18 @@ export default async function EntryDetail({ entry, lang, badges, chapter }: Entr
           </div>
 
           {body.node}
+          <ReactionBar />
         </div>
       </div>
       <div className="xl:hidden">{body.toc('floating')}</div>
     </ReadAloudProvider>
   )
 
+  const stats = <EntryStatsProvider entry={statsId}>{page}</EntryStatsProvider>
+
   return (
     <article className="toc-shift section bg-white dark:bg-gray-900">
-      {body.wrap ? body.wrap(page) : page}
+      {body.wrap ? body.wrap(stats) : stats}
     </article>
   )
 }
