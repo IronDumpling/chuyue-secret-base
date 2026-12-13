@@ -12,7 +12,7 @@ vi.mock('@/lib/stats/client', () => ({
   fetchStats: vi.fn(),
   postView: vi.fn(),
   postReaction: vi.fn(),
-  viewedToday: vi.fn(() => false),
+  viewedRecently: vi.fn(() => false),
   markViewed: vi.fn(),
 }))
 
@@ -79,8 +79,8 @@ describe('EntryStatsProvider', () => {
     expect(c.postView).toHaveBeenCalledTimes(1)
   })
 
-  it('does not send a view already counted today', async () => {
-    c.viewedToday.mockReturnValueOnce(true)
+  it('does not send a view counted in the last 30 minutes', async () => {
+    c.viewedRecently.mockReturnValueOnce(true)
     await mount()
     await act(async () => void vi.advanceTimersByTime(10_000))
     expect(c.postView).not.toHaveBeenCalled()

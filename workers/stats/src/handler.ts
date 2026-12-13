@@ -107,15 +107,16 @@ async function write(request: Request, path: string, store: StatsStore, o: Handl
 
   const day = utcDay(o.now)
   const [ip, who] = await Promise.all([ipHash(o.ip, o.salt, day), visitorHash(visitor, o.salt, entry)])
-  if (!(await store.spend(ip, entry, day))) return json(429, { error: 'limit' })
+  const kind = path === '/views' ? 'view' : 'reaction'
+  if (!(await store.spend(ip, kind, entry, day))) return json(429, { error: 'limit' })
 
   // Reactions keep only the day they were given, not the moment.
   const result =
     path === '/views'
-      ? { views: await store.view(entry, who, day) }
+      ? { views: await store.view(entry, who, o.now) }
       : { reactions: await store.react(entry, body.emoji as string, who, body.on as boolean, Date.parse(day)) }
   // Housekeeping only: a failure must not fail the write above, and the next write prunes again.
-  const pruning = store.prune(day).catch(() => {})
+  const pruning = store.prune(o.now).catch(() => {})
   if (o.defer) o.defer(pruning)
   else await pruning
   return json(200, result)

@@ -49,22 +49,24 @@ export function writeMine(entry: string, emojis: string[]): void {
   }
 }
 
-// A View counts once per Visitor per Entry per UTC day, so a reload or another chapter of the same
-// Work need not ask again (and spend the reader's daily write budget).
+// A View counts again VIEW_WINDOW_MS after the Visitor's last counted View of the Entry, so a
+// reload or another chapter of the same Work within that time need not ask (and spend the IP's
+// daily write budget). The worker keeps the same window.
+const VIEW_WINDOW_MS = 30 * 60_000
 const viewedKey = (entry: string) => `stats:viewed:${entry}`
-const today = () => new Date().toISOString().slice(0, 10)
 
-export function viewedToday(entry: string): boolean {
+export function viewedRecently(entry: string, now = Date.now()): boolean {
   try {
-    return localStorage.getItem(viewedKey(entry)) === today()
+    const at = Number(localStorage.getItem(viewedKey(entry)))
+    return Number.isFinite(at) && at > 0 && now - at < VIEW_WINDOW_MS
   } catch {
     return false
   }
 }
 
-export function markViewed(entry: string): void {
+export function markViewed(entry: string, now = Date.now()): void {
   try {
-    localStorage.setItem(viewedKey(entry), today())
+    localStorage.setItem(viewedKey(entry), String(now))
   } catch {
     // Without storage the next visit asks again; the server still counts it once.
   }

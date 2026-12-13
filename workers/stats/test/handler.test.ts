@@ -102,12 +102,21 @@ describe('handle', () => {
   })
 
   it('returns 429 once the ip budget is spent and does not write', async () => {
-    for (let i = 0; i < 20; i++) {
-      expect((await call(req('POST', '/views', { entry: ENTRY, visitor: visitor(i) }))).status).toBe(200)
-    }
-    const res = await call(req('POST', '/views', { entry: ENTRY, visitor: visitor(20) }))
+    const react = (i: number) => req('POST', '/reactions', { entry: ENTRY, emoji: '👍', visitor: visitor(i), on: true })
+    for (let i = 0; i < 20; i++) expect((await call(react(i))).status).toBe(200)
+    const res = await call(react(20))
     expect(res.status).toBe(429)
-    expect((await store.stats(ENTRY)).views).toBe(20)
+    expect((await store.stats(ENTRY)).reactions).toEqual([{ emoji: '👍', n: 20 }])
+    // Views have their own budget.
+    expect((await call(req('POST', '/views', { entry: ENTRY, visitor: V1 }))).status).toBe(200)
+  })
+
+  it('counts the same visitor again 30 minutes later', async () => {
+    const view = () => req('POST', '/views', { entry: ENTRY, visitor: V1 })
+    await call(view())
+    expect(await (await call(view())).json()).toEqual({ views: 1 })
+    const later = await handle(view(), store, { ...opts, now: NOW + 30 * 60_000 })
+    expect(await later.json()).toEqual({ views: 2 })
   })
 
   it('stores visitors only as a per-entry hash, and reactions only by day', async () => {
@@ -116,7 +125,7 @@ describe('handle', () => {
     await call(req('POST', '/reactions', { entry: other, emoji: '👍', visitor: V1, on: true }))
     await call(req('POST', '/views', { entry: ENTRY, visitor: V1 }))
     const reactions = (await db.prepare('SELECT entry, visitor, at FROM reactions').all<{ entry: string; visitor: string; at: number }>()).results
-    const views = (await db.prepare('SELECT visitor FROM recent_views').all<{ visitor: string }>()).results
+    const views = (await db.prepare('SELECT visitor FROM last_views').all<{ visitor: string }>()).results
     for (const r of [...reactions, ...views]) expect(r.visitor).not.toContain(V1)
     expect(reactions[0].visitor).not.toBe(reactions[1].visitor)
     expect(reactions.map((r) => r.at)).toEqual([Date.UTC(2026, 11, 12), Date.UTC(2026, 11, 12)])

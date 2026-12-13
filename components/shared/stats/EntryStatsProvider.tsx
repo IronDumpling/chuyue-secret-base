@@ -10,7 +10,7 @@ import {
   readMine,
   statsEnabled,
   type ReactionCount,
-  viewedToday,
+  viewedRecently,
   writeMine,
 } from '@/lib/stats/client'
 
@@ -74,7 +74,7 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
   // Count the view once the page has been visible for VIEW_AFTER_MS in total.
   const ready = views !== null
   useEffect(() => {
-    if (!ready || !canReact || viewedToday(entry)) return
+    if (!ready || !canReact || viewedRecently(entry)) return
     let left = VIEW_AFTER_MS
     let startedAt = 0
     let timer: ReturnType<typeof setTimeout> | undefined

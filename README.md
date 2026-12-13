@@ -78,7 +78,7 @@ Good to know:
 - Renaming a category or slug changes the id the numbers are stored under. Move them with `npx wrangler d1 execute chuyue-stats --remote --command "UPDATE view_totals SET entry='blog/films/new' WHERE entry='blog/films/old'; UPDATE reactions SET entry='blog/films/new' WHERE entry='blog/films/old';"`
 - Back up with `npx wrangler d1 export chuyue-stats --remote --output backup.sql`.
 - Free plan limits: 100,000 worker requests a day; D1 5 million rows read, 100,000 rows written and 5 GB stored. Past a limit the worker answers with errors until the next UTC day, and the site simply shows no numbers.
-- Each IP can write (views and reactions) 20 times per post and 300 times in total per UTC day.
+- Each IP can count 200 views per post and 2,000 in total per UTC day, and separately make 20 reaction changes per post and 300 in total. A reader's view counts again 30 minutes after their last counted view of the same post.
 - `*.workers.dev` addresses are often unreachable from mainland China; a custom domain on Cloudflare helps.
 
 ## License

@@ -16,7 +16,7 @@ vi.mock('@/lib/stats/client', () => ({
   fetchStats: vi.fn(),
   postView: vi.fn(),
   postReaction: vi.fn(),
-  viewedToday: vi.fn(() => false),
+  viewedRecently: vi.fn(() => false),
   markViewed: vi.fn(),
 }))
 vi.mock('./EmojiPicker', () => ({ default: () => null }))

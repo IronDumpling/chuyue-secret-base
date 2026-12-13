@@ -1,13 +1,17 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import type { D1Like, D1Statement } from '../src/store'
 
-const MIGRATION = readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8')
+const DIR = new URL('../migrations/', import.meta.url)
+const MIGRATIONS = readdirSync(DIR)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => readFileSync(new URL(f, DIR), 'utf8'))
 
-/** An in-memory D1 stand-in for tests, running the real migration on node:sqlite. */
+/** An in-memory D1 stand-in for tests, running the real migrations in order on node:sqlite. */
 export function sqliteD1(): D1Like {
   const db = new DatabaseSync(':memory:')
-  db.exec(MIGRATION)
+  for (const m of MIGRATIONS) db.exec(m)
 
   const statement = (sql: string, values: unknown[] = []): D1Statement & { rows(): unknown[] } => {
     // D1 binds ?1-style placeholders by number; node:sqlite does not, so they become named ones.

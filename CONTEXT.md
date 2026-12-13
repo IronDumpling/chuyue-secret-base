@@ -54,7 +54,7 @@ A random id a browser makes for itself on first use and keeps in local storage. 
 _Avoid_: user, reader account
 
 **View**:
-One Visitor reading one Entry on one UTC day, counted once the page has been visible for 3 seconds in total. A second visit the same day is not another View.
+One Visitor reading one Entry, counted once the page has been visible for 3 seconds in total. The same Visitor counts again once 30 minutes have passed since their last counted View of that Entry, with no daily cap; a reload or another Chapter within those 30 minutes is not another View.
 _Avoid_: hit, page view
 
 **Reaction**:

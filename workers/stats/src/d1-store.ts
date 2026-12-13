@@ -1,4 +1,4 @@
-import { LIMITS, previousDay } from './rules'
+import { LIMITS, previousDay, utcDay, VIEW_WINDOW_MS } from './rules'
 import type { D1Like, EntryStats, ReactionCount, StatsStore, Totals } from './store'
 
 /** Every SQL statement the worker runs lives here. */
@@ -34,10 +34,16 @@ export function d1Store(db: D1Like): StatsStore {
       return { views: views(v.results), reactions: counts(c.results) }
     },
 
-    async view(entry, visitor, day) {
-      // One transaction: the total moves only when the dedupe row was really inserted.
+    async view(entry, visitor, now) {
+      // One transaction: the total moves only when the visitor's row was inserted, or updated
+      // because their last counted view is at least VIEW_WINDOW_MS old.
       const [, , v] = await db.batch([
-        db.prepare('INSERT OR IGNORE INTO recent_views (day, entry, visitor) VALUES (?1, ?2, ?3)').bind(day, entry, visitor),
+        db
+          .prepare(
+            `INSERT INTO last_views (entry, visitor, at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(entry, visitor) DO UPDATE SET at = excluded.at WHERE last_views.at <= excluded.at - ?4`,
+          )
+          .bind(entry, visitor, now, VIEW_WINDOW_MS),
         db
           .prepare(
             'INSERT INTO view_totals (entry, n) SELECT ?1, 1 WHERE changes() = 1 ON CONFLICT(entry) DO UPDATE SET n = n + 1',
@@ -58,27 +64,27 @@ export function d1Store(db: D1Like): StatsStore {
       return counts(c.results)
     },
 
-    async spend(ip, entry, day) {
+    async spend(ip, kind, entry, day) {
       // One statement, so the check and the write cannot be split by a parallel request.
       // RETURNING gives a row only when something was written.
       const row = await db
         .prepare(
-          `INSERT INTO ip_writes (day, ip, entry, n)
-             SELECT ?1, ?2, ?3, 1
-              WHERE (SELECT COALESCE(SUM(n), 0) FROM ip_writes WHERE day = ?1 AND ip = ?2) < ?4
-                AND (SELECT COALESCE(SUM(n), 0) FROM ip_writes WHERE day = ?1 AND ip = ?2 AND entry = ?3) < ?5
-           ON CONFLICT(day, ip, entry) DO UPDATE SET n = n + 1
+          `INSERT INTO ip_writes (day, ip, kind, entry, n)
+             SELECT ?1, ?2, ?3, ?4, 1
+              WHERE (SELECT COALESCE(SUM(n), 0) FROM ip_writes WHERE day = ?1 AND ip = ?2 AND kind = ?3) < ?5
+                AND (SELECT COALESCE(SUM(n), 0) FROM ip_writes WHERE day = ?1 AND ip = ?2 AND kind = ?3 AND entry = ?4) < ?6
+           ON CONFLICT(day, ip, kind, entry) DO UPDATE SET n = n + 1
            RETURNING n`,
         )
-        .bind(day, ip, entry, LIMITS.perDay, LIMITS.perEntry)
+        .bind(day, ip, kind, entry, LIMITS[kind].perDay, LIMITS[kind].perEntry)
         .first<{ n: number }>()
       return row !== null
     },
 
-    async prune(today) {
-      const keep = previousDay(today)
+    async prune(now) {
+      const keep = previousDay(utcDay(now))
       await db.batch([
-        db.prepare('DELETE FROM recent_views WHERE day < ?1').bind(keep),
+        db.prepare('DELETE FROM last_views WHERE at <= ?1').bind(now - VIEW_WINDOW_MS),
         db.prepare('DELETE FROM ip_writes WHERE day < ?1').bind(keep),
       ])
     },

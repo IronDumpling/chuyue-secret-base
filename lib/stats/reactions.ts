@@ -32,11 +32,7 @@ export function layoutReactions(
   return { shown: all.slice(0, max), hidden: all.slice(max) }
 }
 
-/** The `k` most used emoji with at least one reaction, for the summary under the title. */
-export function topEmojis(counts: ReactionCount[], k = 3): string[] {
-  return counts
-    .filter((c) => c.n > 0)
-    .sort((a, b) => b.n - a.n)
-    .slice(0, k)
-    .map((c) => c.emoji)
+/** The most used emoji with at least one reaction, for the summary under the title. */
+export function topEmoji(counts: ReactionCount[]): string | undefined {
+  return counts.filter((c) => c.n > 0).sort((a, b) => b.n - a.n)[0]?.emoji
 }

@@ -11,6 +11,8 @@ const V2 = '22222222-2222-4222-8222-222222222222'
 const V3 = '33333333-3333-4333-8333-333333333333'
 const IP = 'a'.repeat(64)
 const D = '2026-12-12'
+const T = Date.UTC(2026, 11, 12, 12)
+const MIN = 60_000
 
 let db: D1Like
 let s: StatsStore
@@ -23,11 +25,17 @@ const count = async (sql: string) =>
   ((await db.prepare(sql).first<{ c: number }>())?.c ?? 0)
 
 describe('d1Store', () => {
-  it('counts one view per visitor per entry per day', async () => {
-    expect(await s.view(E, V1, D)).toBe(1)
-    expect(await s.view(E, V1, D)).toBe(1)
-    expect(await s.view(E, V2, D)).toBe(2)
-    expect(await s.view(E, V1, '2026-12-13')).toBe(3)
+  it('counts a visitor again 30 minutes after their last counted view, with no daily cap', async () => {
+    expect(await s.view(E, V1, T)).toBe(1)
+    expect(await s.view(E, V1, T + 29 * MIN)).toBe(1)
+    expect(await s.view(E, V2, T + 29 * MIN)).toBe(2)
+    expect(await s.view(E, V1, T + 30 * MIN)).toBe(3)
+    // The window runs from the last counted view, not the last attempt.
+    expect(await s.view(E, V1, T + 59 * MIN)).toBe(3)
+    expect(await s.view(E, V1, T + 60 * MIN)).toBe(4)
+    for (let i = 3; i <= 10; i++) await s.view(E, V1, T + i * 30 * MIN)
+    expect((await s.stats(E)).views).toBe(12)
+    expect(await s.view(F, V1, T + 60 * MIN)).toBe(1)
   })
 
   it('keeps one reaction per visitor per emoji and removes it on off', async () => {
@@ -50,9 +58,7 @@ describe('d1Store', () => {
     await s.react(E, '👍', V1, true, 1)
     await s.react(E, '❤️', V1, true, 2)
     await s.react(E, '❤️', V2, true, 3)
-    for (const day of ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', D]) {
-      await s.view(E, V1, day)
-    }
+    for (let i = 0; i < 5; i++) await s.view(E, V1, T + i * 30 * MIN)
     expect(await s.stats(E)).toEqual({
       views: 5,
       reactions: [
@@ -67,12 +73,12 @@ describe('d1Store', () => {
   })
 
   it('totals sums all reactions per entry and includes entries with only views', async () => {
-    await s.view(E, V1, D)
-    await s.view(E, V2, D)
-    await s.view(E, V3, D)
+    await s.view(E, V1, T)
+    await s.view(E, V2, T)
+    await s.view(E, V3, T)
     await s.react(E, '👍', V1, true, 1)
     await s.react(E, '🎬', V2, true, 2)
-    await s.view(F, V1, D)
+    await s.view(F, V1, T)
     expect(await s.totals()).toEqual({
       [E]: { views: 3, reactions: 2 },
       [F]: { views: 1, reactions: 0 },
@@ -84,39 +90,53 @@ describe('d1Store', () => {
     expect(await s.totals()).toEqual({ [F]: { views: 0, reactions: 1 } })
   })
 
-  it('spend allows 20 writes per ip per entry per day', async () => {
-    for (let i = 0; i < 20; i++) expect(await s.spend(IP, E, D)).toBe(true)
-    expect(await s.spend(IP, E, D)).toBe(false)
-    expect(await s.spend(IP, F, D)).toBe(true)
-    expect(await s.spend(IP, E, '2026-12-13')).toBe(true)
+  it('spend allows 20 reactions per ip per entry per day', async () => {
+    for (let i = 0; i < 20; i++) expect(await s.spend(IP, 'reaction', E, D)).toBe(true)
+    expect(await s.spend(IP, 'reaction', E, D)).toBe(false)
+    expect(await s.spend(IP, 'reaction', F, D)).toBe(true)
+    expect(await s.spend(IP, 'reaction', E, '2026-12-13')).toBe(true)
+  })
+
+  it('spend keeps views and reactions in separate budgets', async () => {
+    for (let i = 0; i < 20; i++) await s.spend(IP, 'reaction', E, D)
+    for (let i = 0; i < 200; i++) expect(await s.spend(IP, 'view', E, D)).toBe(true)
+    expect(await s.spend(IP, 'view', E, D)).toBe(false)
+    expect(await s.spend(IP, 'reaction', E, D)).toBe(false)
   })
 
   it('spend holds the limit when requests arrive at the same time', async () => {
-    const results = await Promise.all(Array.from({ length: 25 }, () => s.spend(IP, E, D)))
+    const results = await Promise.all(Array.from({ length: 25 }, () => s.spend(IP, 'reaction', E, D)))
     expect(results.filter(Boolean)).toHaveLength(20)
   })
 
-  it('spend allows 300 writes per ip per day across entries', async () => {
+  it('spend allows 300 reactions per ip per day across entries', async () => {
     for (let k = 0; k < 15; k++) {
-      for (let i = 0; i < 20; i++) expect(await s.spend(IP, `blog/x/e${k}`, D)).toBe(true)
+      for (let i = 0; i < 20; i++) expect(await s.spend(IP, 'reaction', `blog/x/e${k}`, D)).toBe(true)
     }
-    expect(await s.spend(IP, 'blog/x/e15', D)).toBe(false)
-    expect(await s.spend('b'.repeat(64), 'blog/x/e15', D)).toBe(true)
+    expect(await s.spend(IP, 'reaction', 'blog/x/e15', D)).toBe(false)
+    expect(await s.spend(IP, 'view', 'blog/x/e15', D)).toBe(true)
+    expect(await s.spend('b'.repeat(64), 'reaction', 'blog/x/e15', D)).toBe(true)
   })
 
-  it('prune keeps today and yesterday only', async () => {
-    for (const day of ['2026-12-10', '2026-12-11', D]) {
-      await s.view(E, V1, day)
-      await s.spend(IP, E, day)
+  it('spend allows 2000 views per ip per day across entries', async () => {
+    for (let k = 0; k < 10; k++) {
+      for (let i = 0; i < 200; i++) await s.spend(IP, 'view', `blog/x/e${k}`, D)
     }
-    await s.prune(D)
-    const days = await db
-      .prepare('SELECT DISTINCT day FROM recent_views ORDER BY day')
-      .all<{ day: string }>()
-    expect(days.results.map((r) => r.day)).toEqual(['2026-12-11', D])
+    expect(await count('SELECT SUM(n) AS c FROM ip_writes')).toBe(2000)
+    expect(await s.spend(IP, 'view', 'blog/x/e10', D)).toBe(false)
+  })
+
+  it('prune drops views past the window and ip writes older than yesterday', async () => {
+    await s.view(E, V1, T - 31 * MIN)
+    await s.view(E, V2, T - 10 * MIN)
+    for (const day of ['2026-12-10', '2026-12-11', D]) await s.spend(IP, 'view', E, day)
+    await s.prune(T)
+    expect(await count('SELECT COUNT(*) AS c FROM last_views')).toBe(1)
     expect(await count("SELECT COUNT(*) AS c FROM ip_writes WHERE day < '2026-12-11'")).toBe(0)
     expect(await count('SELECT COUNT(*) AS c FROM ip_writes')).toBe(2)
-    expect((await s.stats(E)).views).toBe(3)
+    expect((await s.stats(E)).views).toBe(2)
+    // V2 is still inside its window after the prune.
+    expect(await s.view(E, V2, T)).toBe(2)
   })
 })
 

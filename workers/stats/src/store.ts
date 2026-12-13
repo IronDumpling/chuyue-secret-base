@@ -1,3 +1,5 @@
+import type { WriteKind } from './rules'
+
 export interface ReactionCount {
   emoji: string
   n: number
@@ -14,14 +16,14 @@ export type Totals = Record<string, { views: number; reactions: number }>
 export interface StatsStore {
   totals(): Promise<Totals>
   stats(entry: string): Promise<EntryStats>
-  /** Counts the view if this visitor has not been counted for this entry today; returns the total after. */
-  view(entry: string, visitor: string, day: string): Promise<number>
+  /** Counts the view unless this visitor's last counted view of the entry is under VIEW_WINDOW_MS old; returns the total after. */
+  view(entry: string, visitor: string, now: number): Promise<number>
   /** Turns one visitor's emoji on or off; returns the entry's reaction counts after. */
   react(entry: string, emoji: string, visitor: string, on: boolean, now: number): Promise<ReactionCount[]>
-  /** Records one write for this IP; false means the budget is spent and nothing was recorded. */
-  spend(ip: string, entry: string, day: string): Promise<boolean>
-  /** Deletes recent_views and ip_writes older than yesterday. */
-  prune(today: string): Promise<void>
+  /** Records one write of this kind for this IP; false means that budget is spent and nothing was recorded. */
+  spend(ip: string, kind: WriteKind, entry: string, day: string): Promise<boolean>
+  /** Deletes last_views past the window and ip_writes older than yesterday. */
+  prune(now: number): Promise<void>
 }
 
 /** The slice of Cloudflare's D1 API this worker uses. */

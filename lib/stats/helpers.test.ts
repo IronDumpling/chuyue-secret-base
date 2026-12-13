@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { statsEntryId } from './entry-id'
-import { DEFAULT_REACTIONS, layoutReactions, topEmojis } from './reactions'
+import { DEFAULT_REACTIONS, layoutReactions, topEmoji } from './reactions'
 import { applySortToParams, nextSort, sortEntries, sortFromParams } from './sort'
 import { formatCount } from './format'
 
@@ -39,9 +39,10 @@ describe('layoutReactions', () => {
   })
 })
 
-describe('topEmojis', () => {
-  it('returns the most used emoji with a count above zero', () => {
-    expect(topEmojis([{ emoji: '👍', n: 1 }, { emoji: '❤️', n: 5 }, { emoji: '👀', n: 0 }])).toEqual(['❤️', '👍'])
+describe('topEmoji', () => {
+  it('returns the single most used emoji with a count above zero', () => {
+    expect(topEmoji([{ emoji: '👍', n: 1 }, { emoji: '❤️', n: 5 }, { emoji: '👀', n: 0 }])).toBe('❤️')
+    expect(topEmoji([{ emoji: '👀', n: 0 }])).toBeUndefined()
   })
 })
 

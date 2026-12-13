@@ -4,7 +4,7 @@ import { useLocale, useT } from '@/components/shared/LocaleProvider'
 import { format } from '@/lib/i18n/format'
 import { scrollToSection } from '@/lib/smooth-scroll'
 import { formatCount } from '@/lib/stats/format'
-import { topEmojis } from '@/lib/stats/reactions'
+import { topEmoji } from '@/lib/stats/reactions'
 import { useEntryStats } from './EntryStatsProvider'
 
 // Under the title, after the date: the view count, and a read-only reaction summary that glides
@@ -28,7 +28,7 @@ export default function EntryStatsLine() {
           aria-label={format(t.stats.summaryLabel, { n: total })}
           className="-mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm tabular-nums transition-colors hover:bg-primary-500/[.08] hover:text-primary-600 dark:hover:text-primary-400"
         >
-          <span aria-hidden className="tracking-tighter">{topEmojis(stats.counts).join('')}</span>
+          <span aria-hidden>{topEmoji(stats.counts)}</span>
           <span aria-hidden>{formatCount(total, locale)}</span>
         </a>
       )}

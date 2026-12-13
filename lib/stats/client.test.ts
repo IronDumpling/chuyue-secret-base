@@ -50,14 +50,17 @@ describe('client', () => {
     expect(c.readMine('blog/films/other')).toEqual([])
   })
 
-  it('remembers a counted view for the rest of the UTC day', async () => {
+  it('remembers a counted view for 30 minutes', async () => {
     const c = await load()
-    expect(c.viewedToday('blog/films/a')).toBe(false)
-    c.markViewed('blog/films/a')
-    expect(c.viewedToday('blog/films/a')).toBe(true)
-    expect(c.viewedToday('blog/films/b')).toBe(false)
-    localStorage.setItem('stats:viewed:blog/films/a', '2000-01-01')
-    expect(c.viewedToday('blog/films/a')).toBe(false)
+    const t = Date.UTC(2026, 11, 13, 12)
+    expect(c.viewedRecently('blog/films/a', t)).toBe(false)
+    c.markViewed('blog/films/a', t)
+    expect(c.viewedRecently('blog/films/a', t + 29 * 60_000)).toBe(true)
+    expect(c.viewedRecently('blog/films/a', t + 30 * 60_000)).toBe(false)
+    expect(c.viewedRecently('blog/films/b', t)).toBe(false)
+    // A date left by the old once-a-day rule reads as not recent.
+    localStorage.setItem('stats:viewed:blog/films/a', '2026-12-13')
+    expect(c.viewedRecently('blog/films/a', t)).toBe(false)
   })
 
   it('posts a view with the visitor and returns the count', async () => {

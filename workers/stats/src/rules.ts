@@ -1,4 +1,12 @@
-export const LIMITS = { perEntry: 20, perDay: 300 } as const
+/** Writes one hashed IP may make per UTC day, per Entry and in total; views and reactions apart. */
+export const LIMITS = {
+  view: { perEntry: 200, perDay: 2000 },
+  reaction: { perEntry: 20, perDay: 300 },
+} as const
+export type WriteKind = keyof typeof LIMITS
+
+/** A Visitor's View of an Entry counts again this long after their last counted View of it. */
+export const VIEW_WINDOW_MS = 30 * 60_000
 
 const ENTRY_ID = /^(blog|portfolio)\/[a-z0-9-]+\/[^/\s]{1,120}$/
 const VISITOR = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
