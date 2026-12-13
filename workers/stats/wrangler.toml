@@ -8,5 +8,5 @@ ALLOWED_ORIGINS = "https://irondumpling.github.io"
 [[d1_databases]]
 binding = "DB"
 database_name = "chuyue-stats"
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "ed804d5a-cbae-4d42-916b-bab7d37da6f5"
 migrations_dir = "migrations"
