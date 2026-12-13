@@ -1,0 +1,95 @@
+// Every request to the stats worker goes through here. Nothing in this file throws: when the API
+// is not configured, unreachable, or over its limits, readers simply see no stats.
+
+export type Totals = Record<string, { views: number; reactions: number }>
+export interface EntryStats {
+  views: number
+  reactions: { emoji: string; n: number }[]
+}
+export type Result<T> = { ok: true; data: T } | { ok: false; reason: 'limit' | 'error' }
+
+const API = (process.env.NEXT_PUBLIC_STATS_API ?? '').replace(/\/+$/, '')
+export const statsEnabled: boolean = !!API
+
+const VISITOR_KEY = 'stats:visitor'
+const mineKey = (entry: string) => `stats:mine:${entry}`
+
+/** A random id for this browser, made on first use; null when storage is unavailable. */
+export function getVisitor(): string | null {
+  try {
+    const saved = localStorage.getItem(VISITOR_KEY)
+    if (saved) return saved
+    const id = crypto.randomUUID()
+    localStorage.setItem(VISITOR_KEY, id)
+    return id
+  } catch {
+    return null
+  }
+}
+
+export function readMine(entry: string): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(mineKey(entry)) ?? '[]')
+    return Array.isArray(v) ? v.filter((e): e is string => typeof e === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function writeMine(entry: string, emojis: string[]): void {
+  try {
+    if (emojis.length) localStorage.setItem(mineKey(entry), JSON.stringify(emojis))
+    else localStorage.removeItem(mineKey(entry))
+  } catch {
+    // Storage full or blocked: the reaction still counts on the server.
+  }
+}
+
+async function getJson<T>(path: string): Promise<T | null> {
+  if (!API) return null
+  try {
+    const res = await fetch(`${API}${path}`)
+    return res.ok ? ((await res.json()) as T) : null
+  } catch {
+    return null
+  }
+}
+
+async function post<T>(path: string, body: object): Promise<Result<T>> {
+  const visitor = API ? getVisitor() : null
+  if (!visitor) return { ok: false, reason: 'error' }
+  try {
+    const res = await fetch(`${API}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, visitor }),
+    })
+    if (res.status === 429) return { ok: false, reason: 'limit' }
+    if (!res.ok) return { ok: false, reason: 'error' }
+    return { ok: true, data: (await res.json()) as T }
+  } catch {
+    return { ok: false, reason: 'error' }
+  }
+}
+
+export function fetchTotals(): Promise<Totals | null> {
+  return getJson<Totals>('/totals')
+}
+
+export function fetchStats(entry: string): Promise<EntryStats | null> {
+  return getJson<EntryStats>(`/stats?entry=${encodeURIComponent(entry)}`)
+}
+
+export async function postView(entry: string): Promise<Result<number>> {
+  const r = await post<{ views: number }>('/views', { entry })
+  return r.ok ? { ok: true, data: r.data.views } : r
+}
+
+export async function postReaction(
+  entry: string,
+  emoji: string,
+  on: boolean,
+): Promise<Result<{ emoji: string; n: number }[]>> {
+  const r = await post<{ reactions: { emoji: string; n: number }[] }>('/reactions', { entry, emoji, on })
+  return r.ok ? { ok: true, data: r.data.reactions } : r
+}
