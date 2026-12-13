@@ -83,6 +83,14 @@ describe('sort', () => {
     expect(run('reactions', totals)).toEqual(['b', 'c', 'd', 'a'])
   })
 
+  it('breaks ties by real date, even when the front matter is not zero-padded', () => {
+    const loose = [
+      { id: 'feb', date: '2026-2-5' },
+      { id: 'nov', date: '2026-11-24' },
+    ]
+    expect(sortEntries(loose, 'views', {}, (x) => x.id, (x) => x.date).map((x) => x.id)).toEqual(['nov', 'feb'])
+  })
+
   it('keeps the original order for newest or without totals', () => {
     expect(run('newest', totals)).toEqual(['a', 'b', 'c', 'd'])
     expect(run('views', null)).toEqual(['a', 'b', 'c', 'd'])

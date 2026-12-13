@@ -10,6 +10,7 @@ import {
   type Selection,
 } from '@/lib/filter-model'
 import { getBasePath } from '@/lib/utils'
+import { applySortToParams, sortFromParams, type SortKey } from '@/lib/stats/sort'
 
 // useLayoutEffect warns during the static render, where there is nothing to lay out.
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -46,7 +47,7 @@ function AddressWatcher({ onChange }: { onChange: (params: URLSearchParams) => v
   return null
 }
 
-// The filter choice, kept in the query string of the current history entry. Coming back from a
+// The filter choice and the sort order, kept in the query string of the current history entry. Coming back from a
 // post restores that entry, so the list opens with the filter it was left with, while a fresh
 // visit (a link to /blog/) has no query and opens unfiltered. Render `watcher` next to the list.
 //
@@ -54,14 +55,18 @@ function AddressWatcher({ onChange }: { onChange: (params: URLSearchParams) => v
 // browser paints. Reading it in the initial state would not match the HTML on hydration.
 export function useUrlSelection(enabled = true) {
   const [selection, setSelection] = useState<Selection>(ALL)
+  const [sort, setSort] = useState<SortKey>('newest')
 
   const readAddress = useCallback((params: URLSearchParams) => {
     const chosen = selectionFromParams(params)
     setSelection(previous =>
       previous.group === chosen.group && previous.category === chosen.category ? previous : chosen
     )
+    const order = sortFromParams(params)
+    setSort(order)
     const query = new URLSearchParams()
     applySelectionToParams(query, chosen)
+    applySortToParams(query, order)
     remember(window.location.pathname, query.toString())
   }, [])
 
@@ -69,22 +74,34 @@ export function useUrlSelection(enabled = true) {
     if (enabled) readAddress(new URLSearchParams(window.location.search))
   }, [enabled, readAddress])
 
+  // replace, not push: a filter or sort click is not a page the back button should stop on.
+  const writeAddress = useCallback((change: (params: URLSearchParams) => void) => {
+    const params = new URLSearchParams(window.location.search)
+    change(params)
+    const query = params.toString()
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+    )
+    remember(window.location.pathname, query)
+  }, [])
+
   const choose = useCallback(
     (next: Selection) => {
       setSelection(next)
-      if (!enabled) return
-      const params = new URLSearchParams(window.location.search)
-      applySelectionToParams(params, next)
-      const query = params.toString()
-      // replace, not push: a filter click is not a page the back button should stop on.
-      window.history.replaceState(
-        null,
-        '',
-        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
-      )
-      remember(window.location.pathname, query)
+      if (enabled) writeAddress(params => applySelectionToParams(params, next))
     },
-    [enabled]
+    [enabled, writeAddress]
+  )
+
+  // On a page without the address (a single category), the order lives in state only.
+  const chooseSort = useCallback(
+    (next: SortKey) => {
+      setSort(next)
+      if (enabled) writeAddress(params => applySortToParams(params, next))
+    },
+    [enabled, writeAddress]
   )
 
   const watcher = enabled ? (
@@ -93,5 +110,5 @@ export function useUrlSelection(enabled = true) {
     </Suspense>
   ) : null
 
-  return { selection, choose, watcher }
+  return { selection, choose, sort, chooseSort, watcher }
 }

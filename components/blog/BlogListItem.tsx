@@ -11,6 +11,8 @@ import { hasScore } from '@/lib/rating-meter'
 import RotatingImage from '@/components/shared/RotatingImage'
 import { useLocale, useLocalePath } from '@/components/shared/LocaleProvider'
 import { SPRINGS } from '@/lib/motion/springs'
+import ListStats from '@/components/shared/stats/ListStats'
+import { statsEntryId } from '@/lib/stats/entry-id'
 
 interface BlogListItemProps {
   post: BlogPost
@@ -60,6 +62,7 @@ export default function BlogListItem({ post, scale, delay = 0 }: BlogListItemPro
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500 dark:text-gray-400">
             <time dateTime={frontMatter.date}>{formatDay(frontMatter.date, locale)}</time>
+            <ListStats entry={statsEntryId(post.target)} />
             {hasScore(score) && scale && (
               <RatingBadge
                 score={score}

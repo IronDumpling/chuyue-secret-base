@@ -1,3 +1,4 @@
+import { dateValue } from '@/lib/date'
 import type { Totals } from './client'
 
 export type SortKey = 'newest' | 'views' | 'reactions'
@@ -33,5 +34,5 @@ export function sortEntries<T>(
 ): T[] {
   if (key === 'newest' || !totals) return [...items]
   const n = (t: T) => totals[idOf(t)]?.[key] ?? 0
-  return [...items].sort((a, b) => n(b) - n(a) || dateOf(b).localeCompare(dateOf(a)))
+  return [...items].sort((a, b) => n(b) - n(a) || dateValue(dateOf(b)) - dateValue(dateOf(a)))
 }

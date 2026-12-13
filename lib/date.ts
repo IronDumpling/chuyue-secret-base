@@ -24,6 +24,11 @@ function toUtcDate(value: string): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+// For ordering: the day as a number, so "2026-2-5" comes before "2026-11-24". Unreadable dates are 0.
+export function dateValue(value: string): number {
+  return toUtcDate(value)?.getTime() ?? 0
+}
+
 // 'Jan 4, 2026' / '2026年1月4日'
 export function formatDay(value: string, locale: Locale): string {
   const date = toUtcDate(value)
