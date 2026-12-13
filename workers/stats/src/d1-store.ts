@@ -1,0 +1,92 @@
+import { LIMITS, previousDay } from './rules'
+import type { D1Like, EntryStats, ReactionCount, StatsStore, Totals } from './store'
+
+/** Every SQL statement the worker runs lives here. */
+export function d1Store(db: D1Like): StatsStore {
+  const counts = async (entry: string): Promise<ReactionCount[]> =>
+    (
+      await db
+        .prepare(
+          'SELECT emoji, COUNT(*) AS n FROM reactions WHERE entry = ?1 GROUP BY emoji ORDER BY n DESC, emoji',
+        )
+        .bind(entry)
+        .all<ReactionCount>()
+    ).results.map((r) => ({ emoji: r.emoji, n: Number(r.n) }))
+
+  const views = async (entry: string): Promise<number> =>
+    Number(
+      (await db.prepare('SELECT n FROM view_totals WHERE entry = ?1').bind(entry).first<{ n: number }>())?.n ?? 0,
+    )
+
+  return {
+    async totals(): Promise<Totals> {
+      const rows = await db
+        .prepare(
+          `SELECT entry, SUM(views) AS views, SUM(reactions) AS reactions FROM (
+             SELECT entry, n AS views, 0 AS reactions FROM view_totals
+             UNION ALL
+             SELECT entry, 0, COUNT(*) FROM reactions GROUP BY entry
+           ) GROUP BY entry`,
+        )
+        .all<{ entry: string; views: number; reactions: number }>()
+      const out: Totals = {}
+      for (const r of rows.results) out[r.entry] = { views: Number(r.views), reactions: Number(r.reactions) }
+      return out
+    },
+
+    async stats(entry: string): Promise<EntryStats> {
+      const [v, reactions] = await Promise.all([views(entry), counts(entry)])
+      return { views: v, reactions }
+    },
+
+    async view(entry, visitor, day) {
+      // One transaction: the total moves only when the dedupe row was really inserted.
+      await db.batch([
+        db.prepare('INSERT OR IGNORE INTO recent_views (day, entry, visitor) VALUES (?1, ?2, ?3)').bind(day, entry, visitor),
+        db
+          .prepare(
+            'INSERT INTO view_totals (entry, n) SELECT ?1, 1 WHERE changes() = 1 ON CONFLICT(entry) DO UPDATE SET n = n + 1',
+          )
+          .bind(entry),
+      ])
+      return views(entry)
+    },
+
+    async react(entry, emoji, visitor, on, now) {
+      const stmt = on
+        ? db
+            .prepare('INSERT OR IGNORE INTO reactions (entry, emoji, visitor, at) VALUES (?1, ?2, ?3, ?4)')
+            .bind(entry, emoji, visitor, now)
+        : db.prepare('DELETE FROM reactions WHERE entry = ?1 AND emoji = ?2 AND visitor = ?3').bind(entry, emoji, visitor)
+      await stmt.run()
+      return counts(entry)
+    },
+
+    async spend(ip, entry, day) {
+      const used = await db
+        .prepare(
+          `SELECT COALESCE(SUM(n), 0) AS day_n,
+                  COALESCE(SUM(CASE WHEN entry = ?3 THEN n END), 0) AS entry_n
+             FROM ip_writes WHERE day = ?1 AND ip = ?2`,
+        )
+        .bind(day, ip, entry)
+        .first<{ day_n: number; entry_n: number }>()
+      if (Number(used?.day_n ?? 0) >= LIMITS.perDay || Number(used?.entry_n ?? 0) >= LIMITS.perEntry) return false
+      await db
+        .prepare(
+          'INSERT INTO ip_writes (day, ip, entry, n) VALUES (?1, ?2, ?3, 1) ON CONFLICT(day, ip, entry) DO UPDATE SET n = n + 1',
+        )
+        .bind(day, ip, entry)
+        .run()
+      return true
+    },
+
+    async prune(today) {
+      const keep = previousDay(today)
+      await db.batch([
+        db.prepare('DELETE FROM recent_views WHERE day < ?1').bind(keep),
+        db.prepare('DELETE FROM ip_writes WHERE day < ?1').bind(keep),
+      ])
+    },
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "chuyue-stats",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply chuyue-stats --local",
+    "migrate": "wrangler d1 migrations apply chuyue-stats --remote"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "wrangler": "^4.0.0"
+  }
+}
