@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { d1Store } from '../src/d1-store'
 import { handle, ipHash } from '../src/handler'
-import type { StatsStore } from '../src/store'
+import type { D1Like, StatsStore } from '../src/store'
 import { sqliteD1 } from './sqlite-d1'
 
 const ORIGIN = 'https://irondumpling.github.io'
@@ -9,12 +9,14 @@ const ENTRY = 'blog/films/her-review'
 const V1 = 'aaaaaaaa-1111-4111-8111-111111111111'
 const NOW = Date.UTC(2026, 11, 12, 12)
 
+let db: D1Like
 let store: StatsStore
 beforeEach(() => {
-  store = d1Store(sqliteD1())
+  db = sqliteD1()
+  store = d1Store(db)
 })
 
-const opts = { allowedOrigins: [ORIGIN], now: NOW, ipHash: 'f'.repeat(64) }
+const opts = { allowedOrigins: [ORIGIN], now: NOW, ipHash: 'f'.repeat(64), salt: 'test-salt' }
 
 function req(method: string, path: string, body?: unknown, origin: string | null = ORIGIN): Request {
   const headers: Record<string, string> = {}
@@ -96,6 +98,34 @@ describe('handle', () => {
     const res = await call(req('POST', '/views', { entry: ENTRY, visitor: visitor(20) }))
     expect(res.status).toBe(429)
     expect((await store.stats(ENTRY)).views).toBe(20)
+  })
+
+  it('stores visitors only as a per-entry hash, and reactions only by day', async () => {
+    const other = 'blog/films/other'
+    await call(req('POST', '/reactions', { entry: ENTRY, emoji: '👍', visitor: V1, on: true }))
+    await call(req('POST', '/reactions', { entry: other, emoji: '👍', visitor: V1, on: true }))
+    await call(req('POST', '/views', { entry: ENTRY, visitor: V1 }))
+    const reactions = (await db.prepare('SELECT entry, visitor, at FROM reactions').all<{ entry: string; visitor: string; at: number }>()).results
+    const views = (await db.prepare('SELECT visitor FROM recent_views').all<{ visitor: string }>()).results
+    for (const r of [...reactions, ...views]) expect(r.visitor).not.toContain(V1)
+    expect(reactions[0].visitor).not.toBe(reactions[1].visitor)
+    expect(reactions.map((r) => r.at)).toEqual([Date.UTC(2026, 11, 12), Date.UTC(2026, 11, 12)])
+    const off = await call(req('POST', '/reactions', { entry: ENTRY, emoji: '👍', visitor: V1, on: false }))
+    expect(await off.json()).toEqual({ reactions: [] })
+  })
+
+  it('a store failure answers 503 with CORS headers', async () => {
+    const broken = { ...store, totals: () => Promise.reject(new Error('D1 quota')) }
+    const res = await handle(req('GET', '/totals'), broken, opts)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN)
+  })
+
+  it('a failed prune does not fail a write that succeeded', async () => {
+    const flaky = { ...store, prune: () => Promise.reject(new Error('busy')) }
+    const res = await handle(req('POST', '/views', { entry: ENTRY, visitor: V1 }), flaky, opts)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ views: 1 })
   })
 
   it('unknown path 404, wrong method 405', async () => {

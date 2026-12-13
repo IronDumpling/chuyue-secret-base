@@ -7,7 +7,7 @@ interface Env {
   DB: D1Like
   /** Comma-separated origins allowed to call the API. */
   ALLOWED_ORIGINS: string
-  /** Secret salt for hashing IPs (wrangler secret put VOTER_SALT). */
+  /** Secret salt for hashing IPs and visitors (wrangler secret put VOTER_SALT). */
   VOTER_SALT: string
 }
 
@@ -19,6 +19,7 @@ export default {
       allowedOrigins: env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
       now,
       ipHash: await ipHash(ip, env.VOTER_SALT, utcDay(now)),
+      salt: env.VOTER_SALT,
     })
   },
 }

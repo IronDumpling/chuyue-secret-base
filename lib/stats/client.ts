@@ -45,6 +45,27 @@ export function writeMine(entry: string, emojis: string[]): void {
   }
 }
 
+// A View counts once per Visitor per Entry per UTC day, so a reload or another chapter of the same
+// Work need not ask again (and spend the reader's daily write budget).
+const viewedKey = (entry: string) => `stats:viewed:${entry}`
+const today = () => new Date().toISOString().slice(0, 10)
+
+export function viewedToday(entry: string): boolean {
+  try {
+    return localStorage.getItem(viewedKey(entry)) === today()
+  } catch {
+    return false
+  }
+}
+
+export function markViewed(entry: string): void {
+  try {
+    localStorage.setItem(viewedKey(entry), today())
+  } catch {
+    // Without storage the next visit asks again; the server still counts it once.
+  }
+}
+
 async function getJson<T>(path: string): Promise<T | null> {
   if (!API) return null
   try {

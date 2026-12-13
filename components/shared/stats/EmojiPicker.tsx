@@ -15,6 +15,7 @@ export default function EmojiPicker({ onPick }: { onPick: (emoji: string) => voi
   useEffect(() => {
     let gone = false
     let el: HTMLElement | undefined
+    let frame = 0
     ;(async () => {
       const { default: Picker } = await import('emoji-picker-element/picker.js')
       const i18n = locale === 'zh' ? (await import('emoji-picker-element/i18n/zh_CN.js')).default : undefined
@@ -26,9 +27,19 @@ export default function EmojiPicker({ onPick }: { onPick: (emoji: string) => voi
         if (unicode) latest.current(unicode)
       })
       host.current?.appendChild(el)
+      // Start the keyboard in the search box. The picker draws its shadow content a moment after
+      // it is attached, so look for the box for a few frames.
+      let tries = 0
+      const focusSearch = () => {
+        const search = el?.shadowRoot?.querySelector<HTMLInputElement>('#search')
+        if (search) search.focus({ preventScroll: true })
+        else if (!gone && tries++ < 30) frame = requestAnimationFrame(focusSearch)
+      }
+      focusSearch()
     })()
     return () => {
       gone = true
+      cancelAnimationFrame(frame)
       el?.remove()
     }
   }, [locale])

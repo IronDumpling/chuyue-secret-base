@@ -91,6 +91,11 @@ describe('d1Store', () => {
     expect(await s.spend(IP, E, '2026-12-13')).toBe(true)
   })
 
+  it('spend holds the limit when requests arrive at the same time', async () => {
+    const results = await Promise.all(Array.from({ length: 25 }, () => s.spend(IP, E, D)))
+    expect(results.filter(Boolean)).toHaveLength(20)
+  })
+
   it('spend allows 300 writes per ip per day across entries', async () => {
     for (let k = 0; k < 15; k++) {
       for (let i = 0; i < 20; i++) expect(await s.spend(IP, `blog/x/e${k}`, D)).toBe(true)

@@ -67,7 +67,7 @@ One-time setup for the owner:
 2. `cd workers/stats && npm install && npx wrangler login`
 3. `npx wrangler d1 create chuyue-stats`, and put the `database_id` it prints into `wrangler.toml`.
 4. `npm run migrate`
-5. `npx wrangler secret put VOTER_SALT`, and enter a long random string (it hashes IP addresses for the rate limit).
+5. `npx wrangler secret put VOTER_SALT`, and enter a long random string (it hashes IP addresses and visitor ids before they are stored).
 6. `npm run deploy`, and note the worker's address it prints.
 7. In the GitHub repository, Settings → Secrets and variables → Actions → Variables, add `STATS_API_URL` with that address, then run the deploy workflow again.
 

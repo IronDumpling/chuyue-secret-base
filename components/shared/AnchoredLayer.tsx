@@ -83,17 +83,19 @@ export default function AnchoredLayer({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open])
 
-  // Keep Tab inside the sheet: wrap between its first and last focusable element.
+  // Keep Tab inside the sheet: wrap between its first and last focusable element, counting those
+  // inside a web component's shadow root (the emoji picker) too.
   const trapTab = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return
-    const items = panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE)
-    if (!items || items.length === 0) return
+    const items = panel.current ? tabStops(panel.current) : []
+    if (items.length === 0) return
     const first = items[0]
     const last = items[items.length - 1]
-    if (event.shiftKey && document.activeElement === first) {
+    const active = deepActiveElement()
+    if (event.shiftKey && active === first) {
       event.preventDefault()
       last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && active === last) {
       event.preventDefault()
       first.focus()
     }
@@ -159,4 +161,21 @@ export default function AnchoredLayer({
     </>,
     document.body
   )
+}
+
+// Focusable elements in tab order, looking into open shadow roots.
+function tabStops(root: ParentNode): HTMLElement[] {
+  const out: HTMLElement[] = []
+  root.querySelectorAll<HTMLElement>('*').forEach(el => {
+    if (el.shadowRoot) out.push(...tabStops(el.shadowRoot))
+    else if (el.matches(FOCUSABLE) && el.tabIndex >= 0) out.push(el)
+  })
+  return out
+}
+
+// The focused element, following focus into shadow roots.
+function deepActiveElement(): Element | null {
+  let active = document.activeElement
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+  return active
 }

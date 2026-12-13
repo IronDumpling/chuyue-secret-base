@@ -63,22 +63,20 @@ export function d1Store(db: D1Like): StatsStore {
     },
 
     async spend(ip, entry, day) {
-      const used = await db
+      // One statement, so the check and the write cannot be split by a parallel request.
+      // RETURNING gives a row only when something was written.
+      const row = await db
         .prepare(
-          `SELECT COALESCE(SUM(n), 0) AS day_n,
-                  COALESCE(SUM(CASE WHEN entry = ?3 THEN n END), 0) AS entry_n
-             FROM ip_writes WHERE day = ?1 AND ip = ?2`,
+          `INSERT INTO ip_writes (day, ip, entry, n)
+             SELECT ?1, ?2, ?3, 1
+              WHERE (SELECT COALESCE(SUM(n), 0) FROM ip_writes WHERE day = ?1 AND ip = ?2) < ?4
+                AND (SELECT COALESCE(SUM(n), 0) FROM ip_writes WHERE day = ?1 AND ip = ?2 AND entry = ?3) < ?5
+           ON CONFLICT(day, ip, entry) DO UPDATE SET n = n + 1
+           RETURNING n`,
         )
-        .bind(day, ip, entry)
-        .first<{ day_n: number; entry_n: number }>()
-      if (Number(used?.day_n ?? 0) >= LIMITS.perDay || Number(used?.entry_n ?? 0) >= LIMITS.perEntry) return false
-      await db
-        .prepare(
-          'INSERT INTO ip_writes (day, ip, entry, n) VALUES (?1, ?2, ?3, 1) ON CONFLICT(day, ip, entry) DO UPDATE SET n = n + 1',
-        )
-        .bind(day, ip, entry)
-        .run()
-      return true
+        .bind(day, ip, entry, LIMITS.perDay, LIMITS.perEntry)
+        .first<{ n: number }>()
+      return row !== null
     },
 
     async prune(today) {

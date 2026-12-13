@@ -50,6 +50,16 @@ describe('client', () => {
     expect(c.readMine('blog/films/other')).toEqual([])
   })
 
+  it('remembers a counted view for the rest of the UTC day', async () => {
+    const c = await load()
+    expect(c.viewedToday('blog/films/a')).toBe(false)
+    c.markViewed('blog/films/a')
+    expect(c.viewedToday('blog/films/a')).toBe(true)
+    expect(c.viewedToday('blog/films/b')).toBe(false)
+    localStorage.setItem('stats:viewed:blog/films/a', '2000-01-01')
+    expect(c.viewedToday('blog/films/a')).toBe(false)
+  })
+
   it('posts a view with the visitor and returns the count', async () => {
     const c = await load()
     fetchMock.mockResolvedValue(ok({ views: 7 }))

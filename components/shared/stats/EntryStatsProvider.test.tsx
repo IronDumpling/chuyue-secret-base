@@ -12,6 +12,8 @@ vi.mock('@/lib/stats/client', () => ({
   fetchStats: vi.fn(),
   postView: vi.fn(),
   postReaction: vi.fn(),
+  viewedToday: vi.fn(() => false),
+  markViewed: vi.fn(),
 }))
 
 const ENTRY = 'blog/films/her-review'
@@ -75,6 +77,19 @@ describe('EntryStatsProvider', () => {
     expect(seen?.views).toBe(5)
     await act(async () => void vi.advanceTimersByTime(10_000))
     expect(c.postView).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not send a view already counted today', async () => {
+    c.viewedToday.mockReturnValueOnce(true)
+    await mount()
+    await act(async () => void vi.advanceTimersByTime(10_000))
+    expect(c.postView).not.toHaveBeenCalled()
+  })
+
+  it('marks the view once it is counted', async () => {
+    await mount()
+    await act(async () => void vi.advanceTimersByTime(3000))
+    expect(c.markViewed).toHaveBeenCalledWith(ENTRY)
   })
 
   it('pauses the view timer while the page is hidden', async () => {

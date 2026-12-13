@@ -4,10 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useReducer, useRef, 
 import {
   fetchStats,
   getVisitor,
+  markViewed,
   postReaction,
   postView,
   readMine,
   statsEnabled,
+  viewedToday,
   writeMine,
 } from '@/lib/stats/client'
 
@@ -37,14 +39,14 @@ export function useEntryStats(): EntryStatsValue | null {
   return useContext(Ctx)
 }
 
-// What the server last confirmed and what the reader wants now. The screen shows the wish; each
-// emoji has at most one request in flight, and when it returns the latest wish is sent if it
-// differs, so quick taps end in the last state without racing each other.
+// What the server last confirmed and what the reader wants now. The screen shows the wish; one
+// request is in flight at a time, and when it returns the next unconfirmed wish is sent, so quick
+// taps end in the last state without racing each other.
 interface Sync {
   server: Counts
   confirmed: Set<string>
   desired: Set<string>
-  inflight: Set<string>
+  busy: boolean
 }
 
 export function EntryStatsProvider({ entry, children }: { entry: string; children: ReactNode }) {
@@ -52,7 +54,7 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
   const [canReact, setCanReact] = useState(false)
   const [notice, setNotice] = useState<'limit' | null>(null)
   const [, rerender] = useReducer((x: number) => x + 1, 0)
-  const sync = useRef<Sync>({ server: [], confirmed: new Set(), desired: new Set(), inflight: new Set() })
+  const sync = useRef<Sync>({ server: [], confirmed: new Set(), desired: new Set(), busy: false })
 
   useEffect(() => {
     if (!statsEnabled) return
@@ -61,7 +63,7 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
     setCanReact(getVisitor() !== null)
     fetchStats(entry).then((stats) => {
       if (!live || !stats) return
-      sync.current = { server: stats.reactions, confirmed: new Set(mine), desired: new Set(mine), inflight: new Set() }
+      sync.current = { server: stats.reactions, confirmed: new Set(mine), desired: new Set(mine), busy: false }
       setLoaded({ views: stats.views })
     })
     return () => {
@@ -72,7 +74,7 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
   // Count the view once the page has been visible for VIEW_AFTER_MS in total.
   const ready = loaded !== null
   useEffect(() => {
-    if (!ready || !canReact) return
+    if (!ready || !canReact || viewedToday(entry)) return
     let left = VIEW_AFTER_MS
     let startedAt = 0
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -84,7 +86,9 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
         done = true
         timer = undefined
         postView(entry).then((r) => {
-          if (r.ok) setLoaded({ views: r.data })
+          if (!r.ok) return
+          markViewed(entry)
+          setLoaded({ views: r.data })
         })
       }, left)
     }
@@ -103,30 +107,32 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
     }
   }, [ready, canReact, entry])
 
-  const send = useCallback(
-    (emoji: string) => {
-      const s = sync.current
-      const on = s.desired.has(emoji)
-      s.inflight.add(emoji)
-      postReaction(entry, emoji, on).then((r) => {
-        s.inflight.delete(emoji)
-        if (r.ok) {
-          s.server = r.data
-          if (on) s.confirmed.add(emoji)
-          else s.confirmed.delete(emoji)
-          if (s.desired.has(emoji) !== on) return send(emoji)
-        } else {
-          // Roll back to what the server has.
-          if (s.confirmed.has(emoji)) s.desired.add(emoji)
-          else s.desired.delete(emoji)
-          writeMine(entry, [...s.desired])
-          if (r.reason === 'limit') setNotice('limit')
-        }
-        rerender()
-      })
-    },
-    [entry],
-  )
+  // Sends the next wish the server has not confirmed, one request at a time for the whole Entry,
+  // so each response is a snapshot taken after every earlier change and the arithmetic stays exact.
+  const pump = useCallback(() => {
+    const s = sync.current
+    if (s.busy) return
+    const emoji = [...new Set([...s.desired, ...s.confirmed])].find(e => s.desired.has(e) !== s.confirmed.has(e))
+    if (!emoji) return
+    const on = s.desired.has(emoji)
+    s.busy = true
+    postReaction(entry, emoji, on).then(r => {
+      s.busy = false
+      if (r.ok) {
+        s.server = r.data
+        if (on) s.confirmed.add(emoji)
+        else s.confirmed.delete(emoji)
+      } else {
+        // Roll this emoji back to what the server has.
+        if (s.confirmed.has(emoji)) s.desired.add(emoji)
+        else s.desired.delete(emoji)
+        writeMine(entry, [...s.desired])
+        if (r.reason === 'limit') setNotice('limit')
+      }
+      rerender()
+      pump()
+    })
+  }, [entry])
 
   const toggle = useCallback(
     (emoji: string) => {
@@ -136,9 +142,9 @@ export function EntryStatsProvider({ entry, children }: { entry: string; childre
       writeMine(entry, [...s.desired])
       setNotice(null)
       rerender()
-      if (!s.inflight.has(emoji)) send(emoji)
+      pump()
     },
-    [entry, send],
+    [entry, pump],
   )
 
   const pick = useCallback(

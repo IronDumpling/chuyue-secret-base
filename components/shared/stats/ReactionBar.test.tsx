@@ -16,6 +16,8 @@ vi.mock('@/lib/stats/client', () => ({
   fetchStats: vi.fn(),
   postView: vi.fn(),
   postReaction: vi.fn(),
+  viewedToday: vi.fn(() => false),
+  markViewed: vi.fn(),
 }))
 vi.mock('./EmojiPicker', () => ({ default: () => null }))
 
@@ -98,6 +100,26 @@ describe('ReactionBar', () => {
     await flush()
     expect(like().getAttribute('aria-pressed')).toBe('false')
     expect(like().textContent).toContain('2')
+  })
+
+  it('taps on different emoji are sent one at a time, so counts stay exact', async () => {
+    const first = deferred<{ ok: true; data: Counts }>()
+    c.postReaction
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ ok: true, data: [{ emoji: '👍', n: 3 }, { emoji: '👀', n: 1 }, { emoji: '❤️', n: 1 }] })
+    await mount()
+    const look = () => screen.getByRole('button', { name: /看看/ })
+    fireEvent.click(like())
+    fireEvent.click(look())
+    expect(c.postReaction).toHaveBeenCalledTimes(1)
+    expect(like().textContent).toContain('3')
+    expect(look().textContent).toContain('1')
+    await act(async () => first.resolve({ ok: true, data: [{ emoji: '👍', n: 3 }, { emoji: '❤️', n: 1 }] }))
+    await flush()
+    expect(c.postReaction.mock.calls.map((call) => [call[1], call[2]])).toEqual([['👍', true], ['👀', true]])
+    expect(like().textContent).toContain('3')
+    expect(look().textContent).toContain('1')
+    expect(look().getAttribute('aria-pressed')).toBe('true')
   })
 
   it('over the limit it rolls back and says so, and other buttons still work', async () => {

@@ -12,7 +12,7 @@ Writing reader data back into `chuyue-content` would need a GitHub token. A toke
 
 - What the author writes (text, images, front matter) stays in git (`chuyue-content`), read at build time. What readers produce (Views, Reactions) lives in a Cloudflare D1 database behind one Worker (`workers/stats/`). The two never mix: the build does not read D1, the worker does not read content.
 - The site reads and writes the worker from the browser only. Without `NEXT_PUBLIC_STATS_API`, or when the worker cannot be reached, no stats UI appears and every page reads as before.
-- Readers are anonymous Visitors (a random id in local storage). Each emoji counts once per Visitor per Entry; a View once per Visitor per Entry per UTC day, after 3 seconds visible. Writes are limited per hashed IP (20 per Entry, 300 in total per UTC day); IPs are stored only as a salted, per-day SHA-256.
+- Readers are anonymous Visitors (a random id in local storage). Each emoji counts once per Visitor per Entry; a View once per Visitor per Entry per UTC day, after 3 seconds visible. Writes are limited per hashed IP (20 per Entry, 300 in total per UTC day); IPs are stored only as a salted, per-day SHA-256, and visitor ids only as a salted hash per Entry, so rows cannot link one browser across Entries; a Reaction keeps its day, not its time.
 - Numbers are keyed `section/category/slug`: no language and no chapter, so both languages and all Chapters of a Work share one count.
 
 ## Consequences
